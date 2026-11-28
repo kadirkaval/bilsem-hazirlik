@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilsem-hazirlik-v1';
+const CACHE_NAME = 'bilsem-hazirlik-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './icon.svg',
   './src/app.js',
+  './src/plan.js',
   './src/storage.js',
   './src/sound.js',
   './src/generators/index.js',
@@ -33,9 +34,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first so daily test updates appear immediately on tablet, with offline cache fallback
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

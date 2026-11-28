@@ -20,6 +20,7 @@ import {
   getLastNDays,
 } from './storage.js';
 import { playCorrect, playWrong, playComplete } from './sound.js';
+import { DAILY_PLAN } from './plan.js';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -251,6 +252,7 @@ function renderHome() {
               ? `Bugünkü görevde <strong>${todayRecord.score}/${todayRecord.total}</strong> doğru yaptın. İstersen ekstra bir set daha çözebilirsin!`
               : `Bugün seni 7 farklı BİLSEM becerisinden oluşan <strong>${appState.settings.dailyCount} soruluk</strong> özel bir görev bekliyor.`}
           </p>
+          ${DAILY_PLAN.coachNote ? `<p class="coach-note">🎯 ${escapeHtml(DAILY_PLAN.coachNote)}</p>` : ''}
           <div class="hero-actions">
             <button class="btn btn-primary btn-lg" data-action="start-daily">
               ${todayRecord?.completed ? '🔄 Bugünkü Görevi Tekrarla' : '🚀 Bugünün Görevini Başlat'}
@@ -494,7 +496,8 @@ function renderResults() {
         </div>
         <div class="res-actions">
           <button class="btn btn-primary btn-lg" data-action="go-home">🏠 Ana Sayfaya Dön</button>
-          <button class="btn btn-secondary btn-lg" data-action="retry-mode">🔄 Yeni Set Çöz</button>
+          <button class="btn btn-secondary btn-lg" data-action="copy-report">📋 Değerlendirme Raporunu Kopyala</button>
+          <button class="btn btn-ghost btn-lg" data-action="retry-mode">🔄 Yeni Set Çöz</button>
         </div>
       </section>
 
@@ -577,7 +580,10 @@ function renderParent() {
       <header class="top-header">
         <button class="btn btn-ghost" data-action="go-home">← Ana Sayfa</button>
         <h1>📊 Veli Takip Paneli</h1>
-        <button class="btn btn-ghost" data-action="open-install">📲 Tablete Kur</button>
+        <div class="header-actions">
+          <button class="btn btn-primary" data-action="copy-report">📋 Raporu Kopyala</button>
+          <button class="btn btn-ghost" data-action="open-install">📲 Tablete Kur</button>
+        </div>
       </header>
 
       <section class="kpi-grid">
@@ -640,6 +646,43 @@ function renderParent() {
       </section>
     </div>
   `;
+}
+
+function buildParentReport() {
+  const today = getTodayKey();
+  const streak = computeStreak(appState.dailyHistory);
+  const todayRec = appState.dailyHistory[today];
+  const lines = [
+    `BİLSEM 3. Sınıf Günlük Raporu (${today})`,
+    `Zorluk: ${appState.settings.difficulty} | Seri: ${streak} gün | Yıldız: ${appState.stars}`,
+  ];
+  if (todayRec?.completed) {
+    lines.push(`Bugünün Görevi: ${todayRec.score}/${todayRec.total} doğru (${Math.round((todayRec.score / todayRec.total) * 100)}%) — Süre: ${todayRec.durationSec} sn`);
+  }
+  if (lastResult) {
+    const lp = Math.round((lastResult.correctCount / lastResult.total) * 100);
+    lines.push(`Son Set (${lastResult.title}): ${lastResult.correctCount}/${lastResult.total} (%${lp}) — Süre: ${lastResult.durationSec} sn`);
+    const missedCats = {};
+    lastResult.questions.forEach((q, i) => {
+      if (lastResult.answers[i] !== q.correctIndex) {
+        const name = CATEGORY_MAP[q.category]?.shortName || q.category;
+        missedCats[name] = (missedCats[name] || 0) + 1;
+      }
+    });
+    const missedList = Object.entries(missedCats).map(([k, v]) => `${k}: ${v}`).join(', ');
+    if (missedList) lines.push(`Son Setteki Yanlışlar: ${missedList}`);
+  }
+  lines.push('Genel Kategori Başarısı:');
+  CATEGORIES.forEach((cat) => {
+    const st = appState.categoryStats[cat.id];
+    if (st && st.attempted > 0) {
+      const pct = Math.round((st.correct / st.attempted) * 100);
+      lines.push(`- ${cat.name}: %${pct} (${st.correct}/${st.attempted})`);
+    } else {
+      lines.push(`- ${cat.name}: henüz çözülmedi`);
+    }
+  });
+  return lines.join('\n');
 }
 
 function render() {
@@ -740,6 +783,20 @@ root.addEventListener('click', (e) => {
     saveState(appState);
     btn.textContent = '✅ Kaydedildi!';
     setTimeout(() => { btn.textContent = '💾 Ayarları Kaydet'; }, 1500);
+  }
+  else if (action === 'copy-report') {
+    const text = buildParentReport();
+    const prevLabel = btn.textContent;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = '✅ Rapor Kopyalandı!';
+        setTimeout(() => { btn.textContent = prevLabel; }, 2000);
+      }).catch(() => {
+        window.prompt('Raporu kopyalayın:', text);
+      });
+    } else {
+      window.prompt('Raporu kopyalayın:', text);
+    }
   }
   else if (action === 'confirm-reset') {
     const dlg = document.getElementById('confirm-dialog');

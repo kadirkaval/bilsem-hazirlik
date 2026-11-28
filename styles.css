@@ -272,9 +272,19 @@ button, input, select {
 }
 
 .hero-card p {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   color: var(--muted);
   line-height: 1.5;
+}
+
+.coach-note {
+  background: rgba(255, 255, 255, 0.8);
+  border-left: 4px solid var(--primary);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text) !important;
 }
 
 .hero-actions {

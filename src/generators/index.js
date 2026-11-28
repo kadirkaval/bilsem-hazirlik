@@ -2,6 +2,7 @@
  * Unified BİLSEM 3. Sınıf Question Registry & Session Builders
  */
 import { createRng, shuffle } from './svgHelpers.js';
+import { DAILY_PLAN } from '../plan.js';
 import { generateMatrixQuestion } from './matrix.js';
 import { generateSequenceQuestion } from './sequence.js';
 import { generateAnalogyQuestion } from './analogy.js';
@@ -89,13 +90,23 @@ export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]))
  * Generates a balanced daily mission deterministically seeded by YYYY-MM-DD.
  */
 export function generateDailyMission(dateStr, count = 15, difficulty = 'orta') {
-  const rng = createRng(`bilsem-daily-${dateStr}-${difficulty}`);
+  const rng = createRng(`bilsem-daily-${dateStr}-${difficulty}-${DAILY_PLAN.updatedAt}`);
   const questions = [];
-  const catOrder = shuffle(rng, CATEGORIES);
+
+  // Build weighted category pool from DAILY_PLAN
+  const weightedPool = [];
+  for (const cat of CATEGORIES) {
+    const w = Math.max(1, Math.round(DAILY_PLAN.categoryWeights?.[cat.id] ?? 1));
+    for (let k = 0; k < w; k++) {
+      weightedPool.push(cat);
+    }
+  }
+  const catOrder = shuffle(rng, weightedPool);
 
   for (let i = 0; i < count; i++) {
     const cat = catOrder[i % catOrder.length];
-    const q = cat.generator(rng, difficulty);
+    const catDiff = DAILY_PLAN.categoryDifficulty?.[cat.id] || difficulty;
+    const q = cat.generator(rng, catDiff);
     questions.push({ ...q, id: `daily-${dateStr}-${i}` });
   }
   return shuffle(rng, questions);
