@@ -39,6 +39,8 @@ function defaultState() {
     dailyHistory: {},
     categoryStats: {},
     examHistory: [],
+    diagnostic: null,
+    adaptivePlan: null,
   };
 }
 
@@ -89,10 +91,51 @@ export function recordSessionResult(state, { mode, questions, answers, durationS
     if (isCorrect) next.categoryStats[q.category].correct += 1;
   });
 
-  const earnedStars = correctCount * 2 + (mode === 'daily' ? 10 : 5);
+  const earnedStars = correctCount * 2 + (mode === 'daily' ? 10 : mode === 'diagnostic' ? 15 : 5);
   next.stars += earnedStars;
 
   const today = getTodayKey();
+  if (mode === 'diagnostic') {
+    const catBreakdown = {};
+    questions.forEach((q, idx) => {
+      if (!catBreakdown[q.category]) catBreakdown[q.category] = { total: 0, correct: 0 };
+      catBreakdown[q.category].total += 1;
+      if (answers[idx] === q.correctIndex) catBreakdown[q.category].correct += 1;
+    });
+
+    const pct = Math.round((correctCount / questions.length) * 100);
+    const recommendedDifficulty = pct < 50 ? 'kolay' : (pct >= 80 ? 'zor' : 'orta');
+    const weights = {};
+    const focusCategories = [];
+    Object.entries(catBreakdown).forEach(([catId, b]) => {
+      const cpct = b.correct / b.total;
+      if (cpct <= 0.35) {
+        weights[catId] = 3;
+        focusCategories.push(catId);
+      } else if (cpct < 0.8) {
+        weights[catId] = 2;
+      } else {
+        weights[catId] = 1;
+      }
+    });
+
+    next.diagnostic = {
+      completed: true,
+      date: today,
+      score: correctCount,
+      total: questions.length,
+      pct,
+      durationSec,
+      recommendedDifficulty,
+      catBreakdown,
+    };
+    next.adaptivePlan = {
+      weights,
+      focusCategories,
+    };
+    next.settings.difficulty = recommendedDifficulty;
+  }
+
   if (mode === 'daily') {
     const prev = next.dailyHistory[today];
     next.dailyHistory[today] = {

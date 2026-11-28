@@ -7,6 +7,7 @@ import {
   generateDailyMission,
   generateCategoryQuiz,
   generateMockExam,
+  generateDiagnosticTest,
 } from './generators/index.js';
 import {
   loadState,
@@ -65,13 +66,17 @@ function startSession(mode, opts = {}) {
   let title = '';
   let timeLimitSec = null;
 
-  if (mode === 'daily') {
+  if (mode === 'diagnostic') {
+    questions = generateDiagnosticTest(Date.now());
+    title = 'Seviye Belirleme Testi';
+  } else if (mode === 'daily') {
     const today = getTodayKey();
     const isBonus = Boolean(opts.bonus);
+    const adaptiveWeights = appState.adaptivePlan?.weights || null;
     questions = isBonus
       ? generateMockExam(dailyCount, difficulty, Date.now())
-      : generateDailyMission(today, dailyCount, difficulty);
-    title = isBonus ? 'Ekstra Günlük Görev' : 'Bugünün Görevi';
+      : generateDailyMission(today, dailyCount, difficulty, adaptiveWeights);
+    title = isBonus ? 'Ekstra Çalışma Seti' : 'Bugünün Zorunlu Testi';
   } else if (mode === 'category') {
     const cat = CATEGORY_MAP[opts.categoryId] || CATEGORIES[0];
     questions = generateCategoryQuiz(cat.id, 10, difficulty, Date.now());
@@ -224,6 +229,33 @@ function renderHome() {
     `;
   }).join('');
 
+  const diagDone = Boolean(appState.diagnostic?.completed);
+  const focusIds = appState.adaptivePlan?.focusCategories || [];
+  const focusBadges = focusIds.length > 0
+    ? `<div class="focus-chips"><span class="focus-label">Odak:</span>${focusIds.map((id) => {
+        const c = CATEGORY_MAP[id];
+        return c ? `<span class="focus-chip">${c.icon} ${c.shortName}</span>` : '';
+      }).join('')}</div>`
+    : '';
+
+  const diagnosticBannerHtml = !diagDone
+    ? `
+      <section class="hero-card hero-diagnostic">
+        <div class="hero-tag tag-diag">🧭 1. Adım · Başlangıç Ölçümü (Önerilen)</div>
+        <h2>${greeting} Önce Seviyeni Keşfedelim!</h2>
+        <p>Tüm 7 BİLSEM konusundan (her konudan kolay, orta ve zor 3'er soru) oluşan <strong>21 soruluk Seviye Belirleme Testi</strong> ile hangi konularda güçlü olduğunu bulalım ve <strong>her gün çözmen gereken testi</strong> sana özel hazırlayalım.</p>
+        <div class="hero-actions">
+          <button class="btn btn-purple btn-lg" data-action="start-diagnostic">🧭 Seviye Belirleme Testini Başlat (21 Soru)</button>
+        </div>
+      </section>
+    `
+    : '';
+
+  const dailyTagClass = todayRecord?.completed ? 'tag-done' : 'tag-todo';
+  const dailyTagText = todayRecord?.completed
+    ? '✅ Bugünün Zorunlu Testi Tamamlandı!'
+    : '📌 Her Gün Zorunlu Test · Bugün Henüz Çözülmedi';
+
   return `
     <div class="page-shell">
       <header class="top-header">
@@ -242,20 +274,22 @@ function renderHome() {
       </header>
 
       ${countdownHtml}
+      ${diagnosticBannerHtml}
 
       <section class="hero-grid">
         <article class="hero-card hero-daily">
-          <div class="hero-tag">${todayRecord?.completed ? '✅ Bugünün Görevi Tamamlandı!' : '📅 Günlük Çalışma'}</div>
-          <h2>${greeting}</h2>
+          <div class="hero-tag ${dailyTagClass}">${dailyTagText}</div>
+          <h2>${diagDone ? greeting : 'Bugünün Zorunlu Testi'}</h2>
           <p>
             ${todayRecord?.completed
-              ? `Bugünkü görevde <strong>${todayRecord.score}/${todayRecord.total}</strong> doğru yaptın. İstersen ekstra bir set daha çözebilirsin!`
-              : `Bugün seni 7 farklı BİLSEM becerisinden oluşan <strong>${appState.settings.dailyCount} soruluk</strong> özel bir görev bekliyor.`}
+              ? `Bugünkü zorunlu testte <strong>${todayRecord.score}/${todayRecord.total}</strong> doğru yaptın. İstersen ekstra bir set daha çözebilirsin!`
+              : `Seviyene göre hazırlanmış <strong>${appState.settings.dailyCount} soruluk</strong> günlük zorunlu test seni bekliyor.`}
           </p>
+          ${focusBadges}
           ${DAILY_PLAN.coachNote ? `<p class="coach-note">🎯 ${escapeHtml(DAILY_PLAN.coachNote)}</p>` : ''}
           <div class="hero-actions">
             <button class="btn btn-primary btn-lg" data-action="start-daily">
-              ${todayRecord?.completed ? '🔄 Bugünkü Görevi Tekrarla' : '🚀 Bugünün Görevini Başlat'}
+              ${todayRecord?.completed ? '🔄 Bugünkü Testi Tekrarla' : '🚀 Günlük Zorunlu Testi Başlat'}
             </button>
             ${todayRecord?.completed
               ? '<button class="btn btn-secondary btn-lg" data-action="start-bonus">✨ Ekstra Set Çöz</button>'
@@ -295,7 +329,7 @@ function renderQuiz() {
   const cat = CATEGORY_MAP[q.category];
   const total = session.questions.length;
   const answered = session.answers[session.currentIdx];
-  const isExam = session.mode === 'exam';
+  const isExam = session.mode === 'exam' || session.mode === 'diagnostic';
   const showFeedback = !isExam && answered !== null;
   const isMemoryPreview = q.memoryPhase && !session.memoryRevealed[session.currentIdx];
   const progressPct = ((session.currentIdx + 1) / total) * 100;
@@ -395,7 +429,7 @@ function renderQuiz() {
           <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} ${cat.shortName}</span>
           <span class="q-counter">Soru <strong>${session.currentIdx + 1}</strong> / ${total}</span>
         </div>
-        ${isExam
+        ${session.mode === 'exam'
           ? `<div class="timer-chip">⏱️ <strong id="exam-timer-val">${formatClock(session.remainingSec)}</strong></div>`
           : `<div class="session-title">${escapeHtml(session.title)}</div>`}
       </header>
@@ -482,6 +516,18 @@ function renderResults() {
       </section>
     `;
 
+  const diagSummaryHtml = r.mode === 'diagnostic' && appState.diagnostic
+    ? `
+      <div class="tip-card">
+        <div>
+          <strong>🧭 Seviye Belirleme Tamamlandı · Önerilen Seviye: ${appState.diagnostic.recommendedDifficulty.toUpperCase()}</strong>
+          <p>Her gün çözülmesi gereken <strong>Günlük Zorunlu Test</strong> bu sonuçlara göre otomatik olarak kişiselleştirildi. Raporu kopyalayıp gönderdiğinizde günlük testleri birlikte daha da hassas güncelleyebiliriz.</p>
+        </div>
+        <button class="btn btn-primary" data-action="copy-report">📋 Seviye Raporunu Kopyala</button>
+      </div>
+    `
+    : '';
+
   return `
     <div class="page-shell">
       <section class="result-hero">
@@ -500,6 +546,8 @@ function renderResults() {
           <button class="btn btn-ghost btn-lg" data-action="retry-mode">🔄 Yeni Set Çöz</button>
         </div>
       </section>
+
+      ${diagSummaryHtml}
 
       <section class="card-panel">
         <h3>Beceri Dağılımı</h3>
@@ -596,6 +644,18 @@ function renderParent() {
       ${weakTip}
 
       <section class="card-panel">
+        <h3>🧭 Seviye Belirleme Testi (21 Soru)</h3>
+        ${appState.diagnostic?.completed
+          ? `<div class="exam-row">
+              <span>📅 ${appState.diagnostic.date} · Önerilen Seviye: <strong>${appState.diagnostic.recommendedDifficulty.toUpperCase()}</strong></span>
+              <strong>${appState.diagnostic.score} / ${appState.diagnostic.total} (%${appState.diagnostic.pct})</strong>
+              <button class="btn btn-secondary btn-sm" data-action="start-diagnostic">🔄 Tekrar Çöz</button>
+            </div>`
+          : `<p class="muted">Henüz başlangıç seviye testi çözülmedi. Çocuğunuzun 7 konudaki seviyesini ölçmek için önce bu testi çözmesi önerilir.</p>
+             <button class="btn btn-purple" data-action="start-diagnostic">🧭 Seviye Belirleme Testini Başlat</button>`}
+      </section>
+
+      <section class="card-panel">
         <h3>Beceri Bazlı Gelişim</h3>
         <div class="res-cat-list">${catBarsHtml}</div>
       </section>
@@ -656,6 +716,14 @@ function buildParentReport() {
     `BİLSEM 3. Sınıf Günlük Raporu (${today})`,
     `Zorluk: ${appState.settings.difficulty} | Seri: ${streak} gün | Yıldız: ${appState.stars}`,
   ];
+  if (appState.diagnostic?.completed) {
+    const d = appState.diagnostic;
+    lines.push(`Seviye Belirleme (${d.date}): ${d.score}/${d.total} (%${d.pct}) | Önerilen Seviye: ${d.recommendedDifficulty}`);
+    const diagCats = Object.entries(d.catBreakdown || {})
+      .map(([id, b]) => `${CATEGORY_MAP[id]?.shortName || id}: ${b.correct}/${b.total}`)
+      .join(', ');
+    if (diagCats) lines.push(`Seviye Testi Dağılımı: ${diagCats}`);
+  }
   if (todayRec?.completed) {
     lines.push(`Bugünün Görevi: ${todayRec.score}/${todayRec.total} doğru (${Math.round((todayRec.score / todayRec.total) * 100)}%) — Süre: ${todayRec.durationSec} sn`);
   }
@@ -698,7 +766,8 @@ root.addEventListener('click', (e) => {
   if (!btn) return;
   const action = btn.dataset.action;
 
-  if (action === 'start-daily') startSession('daily');
+  if (action === 'start-diagnostic') startSession('diagnostic');
+  else if (action === 'start-daily') startSession('daily');
   else if (action === 'start-bonus') startSession('daily', { bonus: true });
   else if (action === 'start-exam') startSession('exam', { count: 20 });
   else if (action === 'start-cat') startSession('category', { categoryId: btn.dataset.cat });
@@ -717,9 +786,10 @@ root.addEventListener('click', (e) => {
     if (!session) return;
     const idx = Number(btn.dataset.idx);
     const q = session.questions[session.currentIdx];
-    if (session.mode !== 'exam' && session.answers[session.currentIdx] !== null) return;
+    const isDeferred = session.mode === 'exam' || session.mode === 'diagnostic';
+    if (!isDeferred && session.answers[session.currentIdx] !== null) return;
     session.answers[session.currentIdx] = idx;
-    if (session.mode !== 'exam') {
+    if (!isDeferred) {
       if (idx === q.correctIndex) playCorrect(appState.settings.soundEnabled);
       else playWrong(appState.settings.soundEnabled);
     }

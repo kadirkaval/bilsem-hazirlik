@@ -88,15 +88,18 @@ export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]))
 
 /**
  * Generates a balanced daily mission deterministically seeded by YYYY-MM-DD.
+ * Uses DAILY_PLAN weights (coach updates) merged with diagnostic adaptiveWeights.
  */
-export function generateDailyMission(dateStr, count = 15, difficulty = 'orta') {
+export function generateDailyMission(dateStr, count = 15, difficulty = 'orta', adaptiveWeights = null) {
   const rng = createRng(`bilsem-daily-${dateStr}-${difficulty}-${DAILY_PLAN.updatedAt}`);
   const questions = [];
 
-  // Build weighted category pool from DAILY_PLAN
+  // Build weighted category pool: coach plan overrides if >1, else uses diagnostic adaptive weight
   const weightedPool = [];
   for (const cat of CATEGORIES) {
-    const w = Math.max(1, Math.round(DAILY_PLAN.categoryWeights?.[cat.id] ?? 1));
+    const planW = DAILY_PLAN.categoryWeights?.[cat.id] ?? 1;
+    const diagW = adaptiveWeights?.[cat.id] ?? 1;
+    const w = Math.max(1, Math.round(planW > 1 ? planW : diagW));
     for (let k = 0; k < w; k++) {
       weightedPool.push(cat);
     }
@@ -107,7 +110,29 @@ export function generateDailyMission(dateStr, count = 15, difficulty = 'orta') {
     const cat = catOrder[i % catOrder.length];
     const catDiff = DAILY_PLAN.categoryDifficulty?.[cat.id] || difficulty;
     const q = cat.generator(rng, catDiff);
-    questions.push({ ...q, id: `daily-${dateStr}-${i}` });
+    questions.push({ ...q, difficulty: catDiff, id: `daily-${dateStr}-${i}` });
+  }
+  return shuffle(rng, questions);
+}
+
+/**
+ * Generates a 21-question Diagnostic / Placement Test covering all 7 categories:
+ * 3 questions per category (1 kolay, 1 orta, 1 zor).
+ */
+export function generateDiagnosticTest(seed = Date.now()) {
+  const rng = createRng(`bilsem-diagnostic-${seed}`);
+  const levels = ['kolay', 'orta', 'zor'];
+  const questions = [];
+
+  for (const cat of CATEGORIES) {
+    for (const diff of levels) {
+      const q = cat.generator(rng, diff);
+      questions.push({
+        ...q,
+        difficulty: diff,
+        id: `diag-${cat.id}-${diff}`,
+      });
+    }
   }
   return shuffle(rng, questions);
 }

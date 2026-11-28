@@ -9,6 +9,7 @@ import {
   generateDailyMission,
   generateCategoryQuiz,
   generateMockExam,
+  generateDiagnosticTest,
 } from '../src/generators/index.js';
 
 const difficulties = ['kolay', 'orta', 'zor'];
@@ -51,4 +52,16 @@ assert.equal(exam.length, 20);
 const catsCovered = new Set(exam.map((q) => q.category));
 assert.equal(catsCovered.size, 7, 'mock exam should cover all 7 categories');
 
-console.log(`ALL CHECKS PASSED! Verified ${totalChecked} category questions + daily mission + mock exam.`);
+// Verify diagnostic placement test (21 questions: 3 per category across 3 difficulties)
+const diag = generateDiagnosticTest(777);
+assert.equal(diag.length, 21, 'diagnostic test should have 21 questions');
+const diagCounts = {};
+for (const q of diag) {
+  diagCounts[q.category] = (diagCounts[q.category] || 0) + 1;
+  assert.equal(q.options.length, 4);
+}
+for (const cat of CATEGORIES) {
+  assert.equal(diagCounts[cat.id], 3, `diagnostic must have 3 questions for ${cat.id}`);
+}
+
+console.log(`ALL CHECKS PASSED! Verified ${totalChecked} category questions + daily mission + mock exam + 21-question diagnostic test.`);

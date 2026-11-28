@@ -254,6 +254,63 @@ button, input, select {
   border-color: #FDE68A;
 }
 
+.hero-diagnostic {
+  background: linear-gradient(135deg, #F5F3FF 0%, #EFF6FF 100%);
+  border-color: #C4B5FD;
+  margin-bottom: 18px;
+}
+
+.btn-purple {
+  background: #7C3AED;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28);
+}
+
+.btn-purple:hover:not(:disabled) {
+  background: #6D28D9;
+}
+
+.tag-diag {
+  background: #EDE9FE !important;
+  color: #6D28D9;
+  border-color: #C4B5FD !important;
+}
+
+.tag-todo {
+  background: #FEF3C7 !important;
+  color: #B45309;
+  border-color: #FDE68A !important;
+}
+
+.tag-done {
+  background: #DCFCE7 !important;
+  color: #166534;
+  border-color: #86EFAC !important;
+}
+
+.focus-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.focus-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.focus-chip {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #DBEAFE;
+  color: #1D4ED8;
+}
+
 .hero-tag {
   display: inline-block;
   align-self: flex-start;
