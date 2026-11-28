@@ -35,6 +35,18 @@ let session = null;
 let lastResult = null;
 let memoryTimerId = null;
 let examTimerId = null;
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (view === 'home') render();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (view === 'home') render();
+});
 
 const root = document.getElementById('app');
 
@@ -326,7 +338,9 @@ function renderHome() {
       </section>
 
       <footer class="home-footer">
-        <button class="link-btn" data-action="open-install">📲 Tabletin Ana Ekranına Nasıl Eklenir?</button>
+        ${deferredInstallPrompt
+          ? '<button class="btn btn-primary" data-action="trigger-install">📲 Tablete Uygulama Olarak Kur</button>'
+          : '<button class="link-btn" data-action="open-install">📲 Tabletin Ana Ekranına Nasıl Eklenir?</button>'}
       </footer>
     </div>
   `;
@@ -841,6 +855,17 @@ root.addEventListener('click', (e) => {
   else if (action === 'go-home') { clearTimers(); session = null; view = 'home'; render(); }
   else if (action === 'open-install') {
     document.getElementById('install-dialog')?.showModal();
+  }
+  else if (action === 'trigger-install') {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.finally(() => {
+        deferredInstallPrompt = null;
+        render();
+      });
+    } else {
+      document.getElementById('install-dialog')?.showModal();
+    }
   }
   else if (action === 'skip-memory') {
     if (!session) return;

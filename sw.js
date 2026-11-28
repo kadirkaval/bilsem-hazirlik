@@ -1,10 +1,12 @@
-const CACHE_NAME = 'bilsem-hazirlik-v4';
+const CACHE_NAME = 'bilsem-hazirlik-v5';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
   './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
   './src/app.js',
   './src/plan.js',
   './src/storage.js',
