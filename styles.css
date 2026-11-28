@@ -260,6 +260,135 @@ button, input, select {
   margin-bottom: 18px;
 }
 
+.routine-card {
+  background: var(--surface);
+  border: 2px solid #93C5FD;
+  border-radius: 22px;
+  padding: 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+.routine-card.routine-done {
+  border-color: #86EFAC;
+  background: linear-gradient(145deg, #FFFFFF, #F0FDF4);
+}
+
+.routine-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.routine-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.routine-progress {
+  font-size: 0.9rem;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: var(--primary);
+}
+
+.routine-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.routine-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #F8FAFC;
+  border: 1.5px solid var(--border);
+}
+
+.routine-step.step-done {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+}
+
+.step-num {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.step-done .step-num {
+  background: transparent;
+  font-size: 1.35rem;
+}
+
+.step-info {
+  flex: 1;
+  min-width: 160px;
+}
+
+.step-info strong {
+  display: block;
+  font-size: 1.02rem;
+}
+
+.step-info span {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.week-details {
+  margin-top: 14px;
+  border-top: 1.5px dashed var(--border);
+  padding-top: 10px;
+}
+
+.week-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--primary);
+  font-size: 0.92rem;
+  user-select: none;
+}
+
+.week-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.week-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  font-size: 0.88rem;
+}
+
+.week-row.week-today {
+  background: #EFF6FF;
+  border: 1.5px solid #93C5FD;
+  color: #1E3A8A;
+}
+
 .btn-purple {
   background: #7C3AED;
   color: #FFFFFF;

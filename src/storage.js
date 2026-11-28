@@ -40,6 +40,7 @@ function defaultState() {
     stars: 0,
     hintsUsed: 0,
     dailyHistory: {},
+    dailyTasksDone: {},
     categoryStats: {},
     examHistory: [],
     diagnostic: null,
@@ -108,7 +109,7 @@ export function incrementHintUsed(state) {
   return next;
 }
 
-export function recordSessionResult(state, { mode, questions, answers, durationSec }) {
+export function recordSessionResult(state, { mode, categoryId, questions, answers, durationSec }) {
   const next = structuredClone(state);
   let correctCount = 0;
 
@@ -127,6 +128,16 @@ export function recordSessionResult(state, { mode, questions, answers, durationS
   next.stars += earnedStars;
 
   const today = getTodayKey();
+  if (!next.dailyTasksDone) next.dailyTasksDone = {};
+  if (!next.dailyTasksDone[today]) next.dailyTasksDone[today] = {};
+  if (mode === 'daily') {
+    next.dailyTasksDone[today].daily = { score: correctCount, total: questions.length };
+  } else if (mode === 'category' && categoryId) {
+    next.dailyTasksDone[today][`cat:${categoryId}`] = { score: correctCount, total: questions.length };
+  } else if (mode === 'exam') {
+    next.dailyTasksDone[today].exam = { score: correctCount, total: questions.length };
+  }
+
   if (mode === 'diagnostic') {
     const catBreakdown = {};
     questions.forEach((q, idx) => {

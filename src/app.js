@@ -97,7 +97,8 @@ function startSession(mode, opts = {}) {
     title = isBonus ? 'Ekstra Çalışma Seti' : 'Bugünün Zorunlu Testi';
   } else if (mode === 'category') {
     const cat = CATEGORY_MAP[opts.categoryId] || CATEGORIES[0];
-    questions = generateCategoryQuiz(cat.id, 10, difficulty, Date.now());
+    const catDiff = DAILY_PLAN.categoryDifficulty?.[cat.id] || difficulty;
+    questions = generateCategoryQuiz(cat.id, 10, catDiff, Date.now());
     title = cat.name;
   } else if (mode === 'exam') {
     const count = opts.count || 20;
@@ -231,6 +232,7 @@ function finishSession() {
   const durationSec = Math.max(1, Math.round((Date.now() - session.startedAt) / 1000));
   const { state, correctCount, earnedStars } = recordSessionResult(appState, {
     mode: session.mode,
+    categoryId: session.categoryId,
     questions: session.questions,
     answers: session.answers,
     durationSec,
@@ -259,8 +261,86 @@ function renderHome() {
   const streak = computeStreak(appState.dailyHistory);
   const daysToCard = getDaysUntil('2026-12-15');
   const daysToExam = getDaysUntil('2026-12-21');
-  const name = appState.settings.studentName.trim();
+  const name = appState.settings.studentName.trim() || DAILY_PLAN.defaultStudentName || '';
   const greeting = name ? `Merhaba ${escapeHtml(name)}!` : 'Merhaba Şampiyon!';
+
+  // Build Today's Step-by-Step Routine Card
+  const dayOfWeek = new Date().getDay(); // 0=Pazar..6=Cumartesi
+  const todaySched = DAILY_PLAN.weeklySchedule?.[dayOfWeek];
+  const doneMap = appState.dailyTasksDone?.[today] || {};
+  const isTaskDone = (t) => {
+    if (t.type === 'daily') return Boolean(doneMap.daily || todayRecord?.completed);
+    if (t.type === 'category') return Boolean(doneMap[`cat:${t.categoryId}`]);
+    if (t.type === 'exam') return Boolean(doneMap.exam);
+    return false;
+  };
+  const taskScoreText = (t) => {
+    const rec = t.type === 'daily'
+      ? (doneMap.daily || (todayRecord?.completed ? todayRecord : null))
+      : t.type === 'category'
+        ? doneMap[`cat:${t.categoryId}`]
+        : doneMap.exam;
+    return rec ? `${rec.score}/${rec.total}` : '';
+  };
+
+  const todayTasks = todaySched?.tasks || [];
+  const allTodayDone = todayTasks.length > 0 && todayTasks.every(isTaskDone);
+
+  const weeklyRowsHtml = [0, 1, 2, 3, 4, 5, 6].map((d) => {
+    const sc = DAILY_PLAN.weeklySchedule?.[d];
+    if (!sc) return '';
+    const isTodayRow = d === dayOfWeek;
+    const summary = sc.tasks.map((t) => `${t.icon} ${t.label}`).join('  +  ');
+    return `
+      <div class="week-row ${isTodayRow ? 'week-today' : ''}">
+        <strong>${sc.dayName}${isTodayRow ? ' (Bugün)' : ''}</strong>
+        <span>${summary}</span>
+      </div>
+    `;
+  }).join('');
+
+  const routineCardHtml = todaySched
+    ? `
+      <section class="routine-card ${allTodayDone ? 'routine-done' : ''}">
+        <div class="routine-head">
+          <div>
+            <span class="hero-tag ${allTodayDone ? 'tag-done' : 'tag-todo'}">
+              ${allTodayDone ? `🏆 Harikasın ${escapeHtml(name || 'Şampiyon')}! Bugünün Programı Bitti!` : `📋 ${todaySched.dayName} Çalışma Sırası (${escapeHtml(name || 'Öğrenci')})`}
+            </span>
+            <h2>Bugün Sırayla Ne Çözeceğim?</h2>
+          </div>
+          <span class="routine-progress">${todayTasks.filter(isTaskDone).length} / ${todayTasks.length} tamamlandı</span>
+        </div>
+        <div class="routine-steps">
+          ${todayTasks.map((t, idx) => {
+            const done = isTaskDone(t);
+            const score = taskScoreText(t);
+            const actionAttr = t.type === 'daily'
+              ? 'data-action="start-daily"'
+              : t.type === 'exam'
+                ? 'data-action="start-exam"'
+                : `data-action="start-cat" data-cat="${t.categoryId}"`;
+            return `
+              <div class="routine-step ${done ? 'step-done' : ''}">
+                <div class="step-num">${done ? '✅' : idx + 1}</div>
+                <div class="step-info">
+                  <strong>${t.icon} ${escapeHtml(t.label)}</strong>
+                  <span>${done ? `Tamamlandı (${score} doğru)` : escapeHtml(t.detail)}</span>
+                </div>
+                <button class="btn ${done ? 'btn-ghost btn-sm' : 'btn-primary'}" ${actionAttr}>
+                  ${done ? '🔄 Tekrarla' : 'Başlat →'}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <details class="week-details">
+          <summary>📅 Haftalık Çalışma Programını Gör (7 Gün)</summary>
+          <div class="week-list">${weeklyRowsHtml}</div>
+        </details>
+      </section>
+    `
+    : '';
 
   const countdownHtml = daysToExam > 0
     ? `
@@ -347,6 +427,7 @@ function renderHome() {
 
       ${countdownHtml}
       ${diagnosticBannerHtml}
+      ${routineCardHtml}
 
       <section class="hero-grid">
         <article class="hero-card hero-daily">
