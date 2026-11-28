@@ -1,22 +1,31 @@
 /**
  * Günlük Koçluk Planı & Ağırlık Ayarları
- * Her gün veli raporuna göre bu dosya güncellenerek
- * ertesi günün test dağılımı ve odak alanları kişiselleştirilir.
+ * 2026-11-28 Seviye Belirleme (11/21) sonucuna göre güncellendi.
+ * Güçlü: Benzeşim (3/3), Örüntü (3/3), Matris (2/3), Küp & Simetri (2/3)
+ * Odak: Görsel Hafıza (0/3), Farklı Olanı Bul/Dikkat (0/3), Şifreleme (1/3)
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-11-28',
-  coachNote: 'İlk gün tanıma seti: 7 BİLSEM becerisinden dengeli sorular seni bekliyor!',
+  updatedAt: '2026-11-29',
+  coachNote: 'Benzeşim ve Örüntüde harikasın! Bugün acele etmeden Hafıza, Dikkat ve Şifreleme konularını güçlendiriyoruz.',
   // Her kategorinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
+    memory: 3,
+    odd: 3,
+    cipher: 3,
     matrix: 1,
+    spatial: 1,
     sequence: 1,
     analogy: 1,
-    cipher: 1,
-    spatial: 1,
-    memory: 1,
-    odd: 1,
   },
-  // İsteğe bağlı: Belirli kategoriler için özel zorluk ('kolay' | 'orta' | 'zor')
-  categoryDifficulty: {},
+  // Öncelikli 2 konuda önce temel oturtmak için 'kolay' seviye ile başlıyoruz
+  categoryDifficulty: {
+    memory: 'kolay',
+    cipher: 'kolay',
+    odd: 'orta',
+    matrix: 'orta',
+    spatial: 'orta',
+    sequence: 'orta',
+    analogy: 'orta',
+  },
 };
