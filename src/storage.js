@@ -36,11 +36,13 @@ function defaultState() {
       soundEnabled: true,
     },
     stars: 0,
+    hintsUsed: 0,
     dailyHistory: {},
     categoryStats: {},
     examHistory: [],
     diagnostic: null,
     adaptivePlan: null,
+    stuckQuestions: [],
   };
 }
 
@@ -74,6 +76,34 @@ export function resetState() {
   const fresh = defaultState();
   saveState(fresh);
   return fresh;
+}
+
+export function saveStuckQuestion(state, item) {
+  const next = structuredClone(state);
+  if (!Array.isArray(next.stuckQuestions)) next.stuckQuestions = [];
+  if (!next.stuckQuestions.some((s) => s.id === item.id)) {
+    next.stuckQuestions.unshift({
+      ...item,
+      savedAt: getTodayKey(),
+    });
+    next.stuckQuestions = next.stuckQuestions.slice(0, 30);
+    saveState(next);
+  }
+  return next;
+}
+
+export function removeStuckQuestion(state, id) {
+  const next = structuredClone(state);
+  next.stuckQuestions = (next.stuckQuestions || []).filter((s) => s.id !== id);
+  saveState(next);
+  return next;
+}
+
+export function incrementHintUsed(state) {
+  const next = structuredClone(state);
+  next.hintsUsed = (next.hintsUsed || 0) + 1;
+  saveState(next);
+  return next;
 }
 
 export function recordSessionResult(state, { mode, questions, answers, durationSec }) {

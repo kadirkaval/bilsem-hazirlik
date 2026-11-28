@@ -4,6 +4,7 @@
 import {
   CATEGORIES,
   CATEGORY_MAP,
+  getQuestionHint,
   generateDailyMission,
   generateCategoryQuiz,
   generateMockExam,
@@ -13,6 +14,9 @@ import {
   loadState,
   saveState,
   resetState,
+  saveStuckQuestion,
+  removeStuckQuestion,
+  incrementHintUsed,
   recordSessionResult,
   computeStreak,
   getTodayKey,
@@ -95,6 +99,8 @@ function startSession(mode, opts = {}) {
     questions,
     currentIdx: 0,
     answers: Array(questions.length).fill(null),
+    hintsShown: Array(questions.length).fill(false),
+    savedStuck: Array(questions.length).fill(false),
     memoryRevealed: questions.map((q) => !q.memoryPhase),
     memoryRemaining: 0,
     startedAt: Date.now(),
@@ -269,7 +275,9 @@ function renderHome() {
         <div class="header-actions">
           <div class="stat-pill" title="Ardışık gün serisi">🔥 <strong>${streak}</strong> gün</div>
           <div class="stat-pill" title="Toplam yıldız">⭐ <strong>${appState.stars}</strong></div>
-          <button class="btn btn-ghost" data-action="open-parent">📊 Veli Raporu</button>
+          <button class="btn btn-ghost" data-action="open-parent">
+            📊 Veli Raporu${(appState.stuckQuestions?.length || 0) > 0 ? ` <span class="stuck-badge">${appState.stuckQuestions.length}</span>` : ''}
+          </button>
         </div>
       </header>
 
@@ -380,6 +388,15 @@ function renderQuiz() {
       `;
     }).join('');
 
+    const hintHtml = !isExam && !showFeedback
+      ? `<div class="hint-area">
+          ${session.hintsShown[session.currentIdx]
+            ? `<div class="hint-box">💡 <strong>İpucu:</strong> ${escapeHtml(getQuestionHint(q))}</div>`
+            : `<button class="btn btn-ghost btn-sm" data-action="show-hint">💡 İpucu Al</button>`}
+        </div>`
+      : '';
+
+    const isSavedStuck = session.savedStuck[session.currentIdx];
     const feedbackHtml = showFeedback
       ? `
         <div class="feedback-box ${answered === q.correctIndex ? 'fb-good' : 'fb-bad'}">
@@ -387,9 +404,14 @@ function renderQuiz() {
             <strong>${answered === q.correctIndex ? '🎉 Harika! Doğru cevap!' : `💡 Doğru cevap ${OPTION_LETTERS[q.correctIndex]} seçeneğiydi.`}</strong>
             <p>${escapeHtml(q.explanation)}</p>
           </div>
-          <button class="btn btn-primary btn-lg" data-action="next-q">
-            ${session.currentIdx === total - 1 ? '🏁 Sonuçları Gör' : 'Sonraki Soru →'}
-          </button>
+          <div class="fb-actions">
+            <button class="btn btn-ghost btn-sm" data-action="save-stuck-quiz" ${isSavedStuck ? 'disabled' : ''}>
+              ${isSavedStuck ? '✅ Veli Listesine Eklendi' : '📌 Anlamadım, Veliyle Bak'}
+            </button>
+            <button class="btn btn-primary btn-lg" data-action="next-q">
+              ${session.currentIdx === total - 1 ? '🏁 Sonuçları Gör' : 'Sonraki Soru →'}
+            </button>
+          </div>
         </div>
       `
       : '';
@@ -409,6 +431,7 @@ function renderQuiz() {
         <div class="prompt-panel">
           <p class="prompt-text">${escapeHtml(q.prompt)}</p>
           ${hasPromptSvg ? `<div class="prompt-visual">${q.promptSvg}</div>` : ''}
+          ${hintHtml}
         </div>
         <div class="options-panel">
           <div class="options-grid">
@@ -494,11 +517,17 @@ function renderResults() {
           ${mistakes.map(({ q, idx, picked }) => {
             const cat = CATEGORY_MAP[q.category];
             const pickedText = picked === null ? 'Boş bırakıldı' : `${OPTION_LETTERS[picked]} seçeneği`;
+            const alreadySaved = (appState.stuckQuestions || []).some((s) => s.id === q.id);
             return `
               <article class="mistake-card">
                 <div class="mistake-head">
                   <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} Soru ${idx + 1} · ${cat.shortName}</span>
-                  <span class="mistake-badge">Senin cevabın: ${pickedText} · Doğru: <strong>${OPTION_LETTERS[q.correctIndex]}</strong></span>
+                  <div class="fb-actions">
+                    <span class="mistake-badge">Senin cevabın: ${pickedText} · Doğru: <strong>${OPTION_LETTERS[q.correctIndex]}</strong></span>
+                    <button class="btn btn-ghost btn-sm" data-action="save-stuck-result" data-qidx="${idx}" ${alreadySaved ? 'disabled' : ''}>
+                      ${alreadySaved ? '✅ Kaydedildi' : '📌 Veliyle Bak'}
+                    </button>
+                  </div>
                 </div>
                 <p class="mistake-prompt">${escapeHtml(q.prompt)}</p>
                 <div class="mistake-visuals">
@@ -644,6 +673,34 @@ function renderParent() {
       ${weakTip}
 
       <section class="card-panel">
+        <h3>📌 Birlikte İncelenecek Sorular (${(appState.stuckQuestions || []).length})</h3>
+        ${(appState.stuckQuestions || []).length === 0
+          ? '<p class="muted">Şu an işaretlenmiş "Anlamadım" sorusu yok. Çocuğunuz zorlandığı bir soruda "📌 Anlamadım, Veliyle Bak" butonuna bastığında soru tüm görseli ve açıklamasıyla burada birikir.</p>'
+          : `<div class="mistakes-list">
+              ${appState.stuckQuestions.map((sq) => {
+                const cat = CATEGORY_MAP[sq.category] || CATEGORIES[0];
+                return `
+                  <article class="mistake-card">
+                    <div class="mistake-head">
+                      <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} ${cat.name} · ${sq.savedAt}</span>
+                      <button class="btn btn-secondary btn-sm" data-action="remove-stuck" data-sid="${escapeHtml(sq.id)}">✅ Anlaşıldı, Kaldır</button>
+                    </div>
+                    <p class="mistake-prompt">${escapeHtml(sq.prompt)}</p>
+                    <div class="mistake-visuals">
+                      ${sq.promptSvg ? `<div class="mistake-q-svg">${sq.promptSvg}</div>` : (sq.memoryPreviewSvg ? `<div class="mistake-q-svg">${sq.memoryPreviewSvg}</div>` : '')}
+                      <div class="mistake-ans-box">
+                        <span class="ans-label">Doğru Cevap (${sq.correctLetter})</span>
+                        ${sq.correctOptionSvg}
+                      </div>
+                    </div>
+                    <p class="mistake-exp">💡 ${escapeHtml(sq.explanation)}</p>
+                  </article>
+                `;
+              }).join('')}
+            </div>`}
+      </section>
+
+      <section class="card-panel">
         <h3>🧭 Seviye Belirleme Testi (21 Soru)</h3>
         ${appState.diagnostic?.completed
           ? `<div class="exam-row">
@@ -739,6 +796,15 @@ function buildParentReport() {
     });
     const missedList = Object.entries(missedCats).map(([k, v]) => `${k}: ${v}`).join(', ');
     if (missedList) lines.push(`Son Setteki Yanlışlar: ${missedList}`);
+  }
+  lines.push(`Kullanılan İpucu: ${appState.hintsUsed || 0} | Birlikte İncelenecek (Anlamadım) Soru: ${(appState.stuckQuestions || []).length}`);
+  if ((appState.stuckQuestions || []).length > 0) {
+    const stuckCats = {};
+    appState.stuckQuestions.forEach((sq) => {
+      const name = CATEGORY_MAP[sq.category]?.shortName || sq.category;
+      stuckCats[name] = (stuckCats[name] || 0) + 1;
+    });
+    lines.push(`Anlamadım İşaretlenen Konular: ${Object.entries(stuckCats).map(([k, v]) => `${k}: ${v}`).join(', ')}`);
   }
   lines.push('Genel Kategori Başarısı:');
   CATEGORIES.forEach((cat) => {
@@ -853,6 +919,55 @@ root.addEventListener('click', (e) => {
     saveState(appState);
     btn.textContent = '✅ Kaydedildi!';
     setTimeout(() => { btn.textContent = '💾 Ayarları Kaydet'; }, 1500);
+  }
+  else if (action === 'show-hint') {
+    if (!session) return;
+    if (!session.hintsShown[session.currentIdx]) {
+      session.hintsShown[session.currentIdx] = true;
+      appState = incrementHintUsed(appState);
+      render();
+    }
+  }
+  else if (action === 'save-stuck-quiz') {
+    if (!session) return;
+    const idx = session.currentIdx;
+    const q = session.questions[idx];
+    const picked = session.answers[idx];
+    appState = saveStuckQuestion(appState, {
+      id: `${q.id}-${Date.now()}`,
+      category: q.category,
+      prompt: q.prompt,
+      promptSvg: q.promptSvg || '',
+      memoryPreviewSvg: q.memoryPhase?.previewSvg || '',
+      correctOptionSvg: q.options[q.correctIndex].svg,
+      correctLetter: OPTION_LETTERS[q.correctIndex],
+      pickedLetter: picked === null ? 'Boş' : OPTION_LETTERS[picked],
+      explanation: q.explanation,
+    });
+    session.savedStuck[idx] = true;
+    render();
+  }
+  else if (action === 'save-stuck-result') {
+    if (!lastResult) return;
+    const idx = Number(btn.dataset.qidx);
+    const q = lastResult.questions[idx];
+    const picked = lastResult.answers[idx];
+    appState = saveStuckQuestion(appState, {
+      id: q.id,
+      category: q.category,
+      prompt: q.prompt,
+      promptSvg: q.promptSvg || '',
+      memoryPreviewSvg: q.memoryPhase?.previewSvg || '',
+      correctOptionSvg: q.options[q.correctIndex].svg,
+      correctLetter: OPTION_LETTERS[q.correctIndex],
+      pickedLetter: picked === null ? 'Boş' : OPTION_LETTERS[picked],
+      explanation: q.explanation,
+    });
+    render();
+  }
+  else if (action === 'remove-stuck') {
+    appState = removeStuckQuestion(appState, btn.dataset.sid);
+    render();
   }
   else if (action === 'copy-report') {
     const text = buildParentReport();

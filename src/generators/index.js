@@ -87,6 +87,32 @@ export const CATEGORIES = [
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
 /**
+ * Returns a gentle, child-friendly guiding hint without revealing the answer.
+ */
+export function getQuestionHint(q) {
+  switch (q.category) {
+    case 'matrix':
+      return 'Önce üstteki satırlara soldan sağa bak. Her satırda ve sütunda hangi şekil, renk veya sayı kuralı eksik?';
+    case 'sequence':
+      return 'Şeklin bir kareden diğerine nasıl değiştiğine (dönme yönü, konum hareketi veya renk sırası) adım adım bak.';
+    case 'analogy':
+      return 'Soldaki ilk şekil ikinci şekle nasıl dönüşmüş? Aynı kuralı sağdaki şekle uygula!';
+    case 'cipher':
+      return 'Üstteki satırlarda her şeklin aynı sıradaki rakamına bak. Son satırdaki şekillerin rakamlarını sırayla yan yana getir.';
+    case 'spatial':
+      return q.prompt.toLowerCase().includes('küp')
+        ? 'Önce en alt katta (yerde) kaç küp olduğunu say, sonra 2. kat ve en üst katı ekle. Yüksek kulelerin altında görünmeyen destek küpleri vardır!'
+        : 'Mavi kesikli çizgiyi ayna gibi düşün. Çizgiye yakın olan kareler, karşı tarafta da çizgiye yakın olmalıdır.';
+    case 'memory':
+      return 'Önce en iyi hatırladığın bir şeklin yerini ve rengini kontrol ederek yanlış tabloları ele!';
+    case 'odd':
+      return 'Üç seçenek aynı kuralı paylaşıyor (aynı sayı, aynı iç-dış şekil kuralı veya döndürülmüş aynı şekil). Kuralı bozan tek seçeneği yakala!';
+    default:
+      return 'Şekillerin rengine, sayısına ve yönüne dikkatlice bakarak kuralı bulmaya çalış.';
+  }
+}
+
+/**
  * Generates a balanced daily mission deterministically seeded by YYYY-MM-DD.
  * Uses DAILY_PLAN weights (coach updates) merged with diagnostic adaptiveWeights.
  */
