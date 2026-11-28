@@ -1,0 +1,772 @@
+/**
+ * Main SPA controller for BİLSEM 3. Sınıf Günlük Tablet Çalışma Sistemi
+ */
+import {
+  CATEGORIES,
+  CATEGORY_MAP,
+  generateDailyMission,
+  generateCategoryQuiz,
+  generateMockExam,
+} from './generators/index.js';
+import {
+  loadState,
+  saveState,
+  resetState,
+  recordSessionResult,
+  computeStreak,
+  getTodayKey,
+  formatTurkishDate,
+  getDaysUntil,
+  getLastNDays,
+} from './storage.js';
+import { playCorrect, playWrong, playComplete } from './sound.js';
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+
+let appState = loadState();
+let view = 'home'; // 'home' | 'quiz' | 'results' | 'parent'
+let session = null;
+let lastResult = null;
+let memoryTimerId = null;
+let examTimerId = null;
+
+const root = document.getElementById('app');
+
+function clearTimers() {
+  if (memoryTimerId) {
+    clearInterval(memoryTimerId);
+    memoryTimerId = null;
+  }
+  if (examTimerId) {
+    clearInterval(examTimerId);
+    examTimerId = null;
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function formatClock(totalSec) {
+  const m = Math.floor(Math.max(0, totalSec) / 60);
+  const s = Math.max(0, totalSec) % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function startSession(mode, opts = {}) {
+  clearTimers();
+  const { dailyCount, difficulty } = appState.settings;
+  let questions = [];
+  let title = '';
+  let timeLimitSec = null;
+
+  if (mode === 'daily') {
+    const today = getTodayKey();
+    const isBonus = Boolean(opts.bonus);
+    questions = isBonus
+      ? generateMockExam(dailyCount, difficulty, Date.now())
+      : generateDailyMission(today, dailyCount, difficulty);
+    title = isBonus ? 'Ekstra Günlük Görev' : 'Bugünün Görevi';
+  } else if (mode === 'category') {
+    const cat = CATEGORY_MAP[opts.categoryId] || CATEGORIES[0];
+    questions = generateCategoryQuiz(cat.id, 10, difficulty, Date.now());
+    title = cat.name;
+  } else if (mode === 'exam') {
+    const count = opts.count || 20;
+    questions = generateMockExam(count, difficulty, Date.now());
+    title = 'Süreli Mini Deneme';
+    timeLimitSec = Math.round(count * 45); // 15 min for 20 questions
+  }
+
+  session = {
+    mode,
+    categoryId: opts.categoryId || null,
+    title,
+    questions,
+    currentIdx: 0,
+    answers: Array(questions.length).fill(null),
+    memoryRevealed: questions.map((q) => !q.memoryPhase),
+    memoryRemaining: 0,
+    startedAt: Date.now(),
+    remainingSec: timeLimitSec,
+  };
+
+  view = 'quiz';
+  render();
+  initCurrentQuestionTimers();
+
+  if (mode === 'exam' && timeLimitSec) {
+    examTimerId = setInterval(() => {
+      if (!session || view !== 'quiz') return;
+      session.remainingSec -= 1;
+      const el = document.getElementById('exam-timer-val');
+      if (el) el.textContent = formatClock(session.remainingSec);
+      if (session.remainingSec <= 0) {
+        finishSession();
+      }
+    }, 1000);
+  }
+}
+
+function initCurrentQuestionTimers() {
+  if (memoryTimerId) {
+    clearInterval(memoryTimerId);
+    memoryTimerId = null;
+  }
+  if (!session) return;
+  const q = session.questions[session.currentIdx];
+  if (q.memoryPhase && !session.memoryRevealed[session.currentIdx]) {
+    session.memoryRemaining = q.memoryPhase.durationSec;
+    updateMemoryCountdownUI();
+    memoryTimerId = setInterval(() => {
+      session.memoryRemaining -= 1;
+      if (session.memoryRemaining <= 0) {
+        clearInterval(memoryTimerId);
+        memoryTimerId = null;
+        session.memoryRevealed[session.currentIdx] = true;
+        render();
+      } else {
+        updateMemoryCountdownUI();
+      }
+    }, 1000);
+  }
+}
+
+function updateMemoryCountdownUI() {
+  const numEl = document.getElementById('mem-sec');
+  const barEl = document.getElementById('mem-bar');
+  if (!session) return;
+  const q = session.questions[session.currentIdx];
+  if (!q?.memoryPhase) return;
+  if (numEl) numEl.textContent = `${session.memoryRemaining} sn`;
+  if (barEl) {
+    const pct = Math.max(0, (session.memoryRemaining / q.memoryPhase.durationSec) * 100);
+    barEl.style.width = `${pct}%`;
+  }
+}
+
+function finishSession() {
+  if (!session) return;
+  clearTimers();
+  const durationSec = Math.max(1, Math.round((Date.now() - session.startedAt) / 1000));
+  const { state, correctCount, earnedStars } = recordSessionResult(appState, {
+    mode: session.mode,
+    questions: session.questions,
+    answers: session.answers,
+    durationSec,
+  });
+  appState = state;
+  lastResult = {
+    mode: session.mode,
+    categoryId: session.categoryId,
+    title: session.title,
+    questions: session.questions,
+    answers: session.answers,
+    correctCount,
+    total: session.questions.length,
+    earnedStars,
+    durationSec,
+  };
+  session = null;
+  view = 'results';
+  playComplete(appState.settings.soundEnabled);
+  render();
+}
+
+function renderHome() {
+  const today = getTodayKey();
+  const todayRecord = appState.dailyHistory[today];
+  const streak = computeStreak(appState.dailyHistory);
+  const daysToCard = getDaysUntil('2026-12-15');
+  const daysToExam = getDaysUntil('2026-12-21');
+  const name = appState.settings.studentName.trim();
+  const greeting = name ? `Merhaba ${escapeHtml(name)}!` : 'Merhaba Şampiyon!';
+
+  const countdownHtml = daysToExam > 0
+    ? `
+      <section class="countdown-strip" aria-label="BİLSEM Takvim Geri Sayımı">
+        <div class="countdown-item">
+          <span class="cd-icon">🪪</span>
+          <div>
+            <strong>${daysToCard > 0 ? `${daysToCard} gün` : 'Yayımlandı'}</strong>
+            <span>Giriş Belgesi (15 Aralık)</span>
+          </div>
+        </div>
+        <div class="countdown-divider"></div>
+        <div class="countdown-item">
+          <span class="cd-icon">🎯</span>
+          <div>
+            <strong>${daysToExam} gün</strong>
+            <span>Ön Değerlendirme Başlangıcı (21 Aralık)</span>
+          </div>
+        </div>
+      </section>
+    `
+    : '';
+
+  const categoryCards = CATEGORIES.map((cat) => {
+    const stat = appState.categoryStats[cat.id];
+    const pct = stat && stat.attempted > 0 ? Math.round((stat.correct / stat.attempted) * 100) : null;
+    return `
+      <button class="cat-card" data-action="start-cat" data-cat="${cat.id}" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">
+        <div class="cat-top">
+          <span class="cat-icon">${cat.icon}</span>
+          ${pct !== null ? `<span class="cat-badge">${pct}%</span>` : '<span class="cat-badge cat-badge-new">Yeni</span>'}
+        </div>
+        <h3>${cat.name}</h3>
+        <p>${cat.desc}</p>
+      </button>
+    `;
+  }).join('');
+
+  return `
+    <div class="page-shell">
+      <header class="top-header">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">★</div>
+          <div>
+            <h1>BİLSEM 3. Sınıf</h1>
+            <p class="subtitle">${formatTurkishDate()}</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="stat-pill" title="Ardışık gün serisi">🔥 <strong>${streak}</strong> gün</div>
+          <div class="stat-pill" title="Toplam yıldız">⭐ <strong>${appState.stars}</strong></div>
+          <button class="btn btn-ghost" data-action="open-parent">📊 Veli Raporu</button>
+        </div>
+      </header>
+
+      ${countdownHtml}
+
+      <section class="hero-grid">
+        <article class="hero-card hero-daily">
+          <div class="hero-tag">${todayRecord?.completed ? '✅ Bugünün Görevi Tamamlandı!' : '📅 Günlük Çalışma'}</div>
+          <h2>${greeting}</h2>
+          <p>
+            ${todayRecord?.completed
+              ? `Bugünkü görevde <strong>${todayRecord.score}/${todayRecord.total}</strong> doğru yaptın. İstersen ekstra bir set daha çözebilirsin!`
+              : `Bugün seni 7 farklı BİLSEM becerisinden oluşan <strong>${appState.settings.dailyCount} soruluk</strong> özel bir görev bekliyor.`}
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-lg" data-action="start-daily">
+              ${todayRecord?.completed ? '🔄 Bugünkü Görevi Tekrarla' : '🚀 Bugünün Görevini Başlat'}
+            </button>
+            ${todayRecord?.completed
+              ? '<button class="btn btn-secondary btn-lg" data-action="start-bonus">✨ Ekstra Set Çöz</button>'
+              : ''}
+          </div>
+        </article>
+
+        <article class="hero-card hero-exam">
+          <div class="hero-tag">⏱️ Gerçek Sınav Provası</div>
+          <h2>Süreli Mini Deneme</h2>
+          <p>Tablet sınavı temposuna alışmak için <strong>20 soru · 15 dakika</strong>. Sonuçlar ve çözümler sınav bitiminde gösterilir.</p>
+          <div class="hero-actions">
+            <button class="btn btn-amber btn-lg" data-action="start-exam">📝 Denemeyi Başlat</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-block">
+        <div class="section-head">
+          <h2>Beceriye Göre Çalış</h2>
+          <span class="section-hint">Her set 10 sorudan oluşur · Zorluk: <strong>${appState.settings.difficulty.toUpperCase()}</strong></span>
+        </div>
+        <div class="cat-grid">
+          ${categoryCards}
+        </div>
+      </section>
+
+      <footer class="home-footer">
+        <button class="link-btn" data-action="open-install">📲 Tabletin Ana Ekranına Nasıl Eklenir?</button>
+      </footer>
+    </div>
+  `;
+}
+
+function renderQuiz() {
+  const q = session.questions[session.currentIdx];
+  const cat = CATEGORY_MAP[q.category];
+  const total = session.questions.length;
+  const answered = session.answers[session.currentIdx];
+  const isExam = session.mode === 'exam';
+  const showFeedback = !isExam && answered !== null;
+  const isMemoryPreview = q.memoryPhase && !session.memoryRevealed[session.currentIdx];
+  const progressPct = ((session.currentIdx + 1) / total) * 100;
+
+  const examNavHtml = isExam
+    ? `
+      <div class="exam-pills" role="navigation" aria-label="Soru numaraları">
+        ${session.questions.map((_, i) => {
+          const isCur = i === session.currentIdx;
+          const isAns = session.answers[i] !== null;
+          return `<button class="pill-num ${isCur ? 'current' : ''} ${isAns ? 'answered' : ''}" data-action="jump-q" data-idx="${i}">${i + 1}</button>`;
+        }).join('')}
+      </div>
+    `
+    : '';
+
+  let bodyHtml = '';
+  if (isMemoryPreview) {
+    bodyHtml = `
+      <div class="memory-stage">
+        <div class="memory-banner">
+          <span>👀 ${escapeHtml(q.memoryPhase.instruction)}</span>
+          <strong id="mem-sec">${session.memoryRemaining} sn</strong>
+        </div>
+        <div class="memory-bar-track">
+          <div id="mem-bar" class="memory-bar-fill" style="width:100%"></div>
+        </div>
+        <div class="memory-preview-box">${q.memoryPhase.previewSvg}</div>
+        <button class="btn btn-primary btn-lg" data-action="skip-memory">✅ Hazırım, Soruyu Göster!</button>
+      </div>
+    `;
+  } else {
+    const hasPromptSvg = Boolean(q.promptSvg);
+    const optionsHtml = q.options.map((opt, idx) => {
+      let stateClass = '';
+      if (showFeedback) {
+        if (idx === q.correctIndex) stateClass = 'opt-correct';
+        else if (idx === answered) stateClass = 'opt-wrong';
+        else stateClass = 'opt-dim';
+      } else if (isExam && answered === idx) {
+        stateClass = 'opt-selected';
+      }
+      return `
+        <button class="option-card ${stateClass}" data-action="pick-opt" data-idx="${idx}" ${showFeedback ? 'disabled' : ''}>
+          <span class="opt-letter">${OPTION_LETTERS[idx]}</span>
+          <div class="opt-visual">${opt.svg}</div>
+        </button>
+      `;
+    }).join('');
+
+    const feedbackHtml = showFeedback
+      ? `
+        <div class="feedback-box ${answered === q.correctIndex ? 'fb-good' : 'fb-bad'}">
+          <div class="fb-content">
+            <strong>${answered === q.correctIndex ? '🎉 Harika! Doğru cevap!' : `💡 Doğru cevap ${OPTION_LETTERS[q.correctIndex]} seçeneğiydi.`}</strong>
+            <p>${escapeHtml(q.explanation)}</p>
+          </div>
+          <button class="btn btn-primary btn-lg" data-action="next-q">
+            ${session.currentIdx === total - 1 ? '🏁 Sonuçları Gör' : 'Sonraki Soru →'}
+          </button>
+        </div>
+      `
+      : '';
+
+    const examFooterHtml = isExam
+      ? `
+        <div class="exam-controls">
+          <button class="btn btn-secondary" data-action="prev-q" ${session.currentIdx === 0 ? 'disabled' : ''}>← Önceki</button>
+          <button class="btn btn-amber" data-action="finish-exam">🏁 Sınavı Bitir</button>
+          <button class="btn btn-primary" data-action="next-q" ${session.currentIdx === total - 1 ? 'disabled' : ''}>Sonraki →</button>
+        </div>
+      `
+      : '';
+
+    bodyHtml = `
+      <div class="quiz-workspace ${hasPromptSvg ? 'has-visual' : 'options-only'}">
+        <div class="prompt-panel">
+          <p class="prompt-text">${escapeHtml(q.prompt)}</p>
+          ${hasPromptSvg ? `<div class="prompt-visual">${q.promptSvg}</div>` : ''}
+        </div>
+        <div class="options-panel">
+          <div class="options-grid">
+            ${optionsHtml}
+          </div>
+        </div>
+      </div>
+      ${feedbackHtml}
+      ${examFooterHtml}
+    `;
+  }
+
+  return `
+    <div class="quiz-shell">
+      <header class="quiz-topbar">
+        <button class="btn btn-ghost btn-sm" data-action="exit-quiz">✕ Çık</button>
+        <div class="quiz-meta">
+          <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} ${cat.shortName}</span>
+          <span class="q-counter">Soru <strong>${session.currentIdx + 1}</strong> / ${total}</span>
+        </div>
+        ${isExam
+          ? `<div class="timer-chip">⏱️ <strong id="exam-timer-val">${formatClock(session.remainingSec)}</strong></div>`
+          : `<div class="session-title">${escapeHtml(session.title)}</div>`}
+      </header>
+
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" style="width:${progressPct}%"></div>
+      </div>
+
+      ${examNavHtml}
+
+      <main class="quiz-main">
+        ${bodyHtml}
+      </main>
+    </div>
+  `;
+}
+
+function renderResults() {
+  const r = lastResult;
+  const pct = Math.round((r.correctCount / r.total) * 100);
+  const mins = Math.floor(r.durationSec / 60);
+  const secs = r.durationSec % 60;
+  const timeText = mins > 0 ? `${mins} dk ${secs} sn` : `${secs} sn`;
+
+  let headline = 'Harika Çalışma!';
+  let emoji = '🌟';
+  if (pct >= 90) { headline = 'Muhteşem Performans!'; emoji = '🏆'; }
+  else if (pct >= 70) { headline = 'Çok İyi Gidiyorsun!'; emoji = '🎉'; }
+  else if (pct >= 50) { headline = 'Güzel Çaba, Devam!'; emoji = '💪'; }
+  else { headline = 'Her Deneme Seni Güçlendirir!'; emoji = '🚀'; }
+
+  // Per-category breakdown for this session
+  const breakdown = {};
+  r.questions.forEach((q, idx) => {
+    if (!breakdown[q.category]) breakdown[q.category] = { total: 0, correct: 0 };
+    breakdown[q.category].total++;
+    if (r.answers[idx] === q.correctIndex) breakdown[q.category].correct++;
+  });
+
+  const breakdownHtml = Object.entries(breakdown).map(([catId, b]) => {
+    const cat = CATEGORY_MAP[catId];
+    const cpct = Math.round((b.correct / b.total) * 100);
+    return `
+      <div class="res-cat-row">
+        <span class="res-cat-name">${cat.icon} ${cat.name}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${cpct}%; background:${cat.color}"></div></div>
+        <span class="res-cat-val">${b.correct}/${b.total}</span>
+      </div>
+    `;
+  }).join('');
+
+  const mistakes = r.questions
+    .map((q, idx) => ({ q, idx, picked: r.answers[idx] }))
+    .filter((item) => item.picked !== item.q.correctIndex);
+
+  const mistakesHtml = mistakes.length === 0
+    ? '<div class="perfect-banner">✨ Hiç yanlışın yok! Tüm soruları doğru çözdün!</div>'
+    : `
+      <section class="mistakes-section">
+        <h3>🔍 Yanlış ve Boş Soruları İncele (${mistakes.length})</h3>
+        <div class="mistakes-list">
+          ${mistakes.map(({ q, idx, picked }) => {
+            const cat = CATEGORY_MAP[q.category];
+            const pickedText = picked === null ? 'Boş bırakıldı' : `${OPTION_LETTERS[picked]} seçeneği`;
+            return `
+              <article class="mistake-card">
+                <div class="mistake-head">
+                  <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} Soru ${idx + 1} · ${cat.shortName}</span>
+                  <span class="mistake-badge">Senin cevabın: ${pickedText} · Doğru: <strong>${OPTION_LETTERS[q.correctIndex]}</strong></span>
+                </div>
+                <p class="mistake-prompt">${escapeHtml(q.prompt)}</p>
+                <div class="mistake-visuals">
+                  ${q.promptSvg ? `<div class="mistake-q-svg">${q.promptSvg}</div>` : (q.memoryPhase ? `<div class="mistake-q-svg">${q.memoryPhase.previewSvg}</div>` : '')}
+                  <div class="mistake-ans-box">
+                    <span class="ans-label">Doğru Cevap (${OPTION_LETTERS[q.correctIndex]})</span>
+                    ${q.options[q.correctIndex].svg}
+                  </div>
+                </div>
+                <p class="mistake-exp">💡 ${escapeHtml(q.explanation)}</p>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+
+  return `
+    <div class="page-shell">
+      <section class="result-hero">
+        <div class="res-emoji">${emoji}</div>
+        <h1>${headline}</h1>
+        <p class="res-subtitle">${escapeHtml(r.title)} tamamlandı</p>
+        <div class="res-stats">
+          <div class="res-kpi"><strong>${r.correctCount} / ${r.total}</strong><span>Doğru</span></div>
+          <div class="res-kpi"><strong>%${pct}</strong><span>Başarı</span></div>
+          <div class="res-kpi"><strong>+${r.earnedStars} ⭐</strong><span>Yıldız</span></div>
+          <div class="res-kpi"><strong>${timeText}</strong><span>Süre</span></div>
+        </div>
+        <div class="res-actions">
+          <button class="btn btn-primary btn-lg" data-action="go-home">🏠 Ana Sayfaya Dön</button>
+          <button class="btn btn-secondary btn-lg" data-action="retry-mode">🔄 Yeni Set Çöz</button>
+        </div>
+      </section>
+
+      <section class="card-panel">
+        <h3>Beceri Dağılımı</h3>
+        <div class="res-cat-list">${breakdownHtml}</div>
+      </section>
+
+      ${mistakesHtml}
+    </div>
+  `;
+}
+
+function renderParent() {
+  const streak = computeStreak(appState.dailyHistory);
+  let totalAttempted = 0;
+  let totalCorrect = 0;
+  Object.values(appState.categoryStats).forEach((s) => {
+    totalAttempted += s.attempted;
+    totalCorrect += s.correct;
+  });
+  const overallPct = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
+
+  // Find weakest categories with at least 3 attempts
+  const ranked = CATEGORIES.map((cat) => {
+    const st = appState.categoryStats[cat.id] || { attempted: 0, correct: 0 };
+    const pct = st.attempted > 0 ? Math.round((st.correct / st.attempted) * 100) : null;
+    return { cat, ...st, pct };
+  });
+
+  const practiced = ranked.filter((r) => r.attempted >= 3).sort((a, b) => a.pct - b.pct);
+  const weakTip = practiced.length > 0
+    ? `
+      <div class="tip-card">
+        <div>
+          <strong>📌 Öncelikli Çalışma Önerisi: ${practiced[0].cat.icon} ${practiced[0].cat.name} (%${practiced[0].pct})</strong>
+          <p>Bu kategoride biraz daha pratik yapmak ön değerlendirmede büyük avantaj sağlar.</p>
+        </div>
+        <button class="btn btn-primary" data-action="start-cat" data-cat="${practiced[0].cat.id}">Şimdi Çalış</button>
+      </div>
+    `
+    : `<div class="tip-card"><div><strong>📌 İpucu</strong><p>Çocuğunuz ilk günlük görevini tamamladığında hangi becerilerde güçlü, hangilerinde desteğe ihtiyacı olduğunu burada görebileceksiniz.</p></div></div>`;
+
+  const catBarsHtml = ranked.map(({ cat, attempted, correct, pct }) => `
+    <div class="res-cat-row">
+      <span class="res-cat-name">${cat.icon} ${cat.name}</span>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${pct ?? 0}%; background:${cat.color}"></div>
+      </div>
+      <span class="res-cat-val">${pct !== null ? `%${pct} (${correct}/${attempted})` : 'Henüz yok'}</span>
+    </div>
+  `).join('');
+
+  const last28 = getLastNDays(28);
+  const calendarHtml = last28.map((d) => {
+    const rec = appState.dailyHistory[d.key];
+    return `
+      <div class="cal-day ${rec?.completed ? 'done' : ''}" title="${d.label}${rec?.completed ? ` — ${rec.score}/${rec.total}` : ''}">
+        <span>${d.dayNum}</span>
+      </div>
+    `;
+  }).join('');
+
+  const examsHtml = appState.examHistory.length === 0
+    ? '<p class="muted">Henüz süreli mini deneme çözülmedi. Hafta sonu 1 deneme çözülmesi önerilir.</p>'
+    : `
+      <div class="exam-list">
+        ${appState.examHistory.slice(0, 6).map((ex) => `
+          <div class="exam-row">
+            <span>📅 ${ex.date}</span>
+            <strong>${ex.score} / ${ex.total} (%${Math.round((ex.score / ex.total) * 100)})</strong>
+            <span>⏱️ ${Math.floor(ex.durationSec / 60)} dk ${ex.durationSec % 60} sn</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+  return `
+    <div class="page-shell">
+      <header class="top-header">
+        <button class="btn btn-ghost" data-action="go-home">← Ana Sayfa</button>
+        <h1>📊 Veli Takip Paneli</h1>
+        <button class="btn btn-ghost" data-action="open-install">📲 Tablete Kur</button>
+      </header>
+
+      <section class="kpi-grid">
+        <div class="kpi-card"><strong>🔥 ${streak}</strong><span>Günlük Seri</span></div>
+        <div class="kpi-card"><strong>${totalAttempted}</strong><span>Toplam Soru</span></div>
+        <div class="kpi-card"><strong>%${overallPct}</strong><span>Genel Başarı</span></div>
+        <div class="kpi-card"><strong>⭐ ${appState.stars}</strong><span>Toplam Yıldız</span></div>
+      </section>
+
+      ${weakTip}
+
+      <section class="card-panel">
+        <h3>Beceri Bazlı Gelişim</h3>
+        <div class="res-cat-list">${catBarsHtml}</div>
+      </section>
+
+      <section class="card-panel">
+        <h3>Son 28 Gün Çalışma Takvimi</h3>
+        <p class="muted">Yeşil günler günlük görevin tamamlandığı günleri gösterir.</p>
+        <div class="cal-grid">${calendarHtml}</div>
+      </section>
+
+      <section class="card-panel">
+        <h3>Süreli Mini Deneme Geçmişi</h3>
+        ${examsHtml}
+      </section>
+
+      <section class="card-panel">
+        <h3>⚙️ Çalışma Ayarları</h3>
+        <div class="settings-form">
+          <label class="field">
+            <span>Öğrenci Adı (İsteğe bağlı)</span>
+            <input type="text" id="set-name" value="${escapeHtml(appState.settings.studentName)}" placeholder="Örn: Zeynep" maxlength="24" />
+          </label>
+          <label class="field">
+            <span>Günlük Görev Soru Sayısı</span>
+            <select id="set-count">
+              <option value="10" ${appState.settings.dailyCount === 10 ? 'selected' : ''}>10 Soru (~10 dk)</option>
+              <option value="15" ${appState.settings.dailyCount === 15 ? 'selected' : ''}>15 Soru (~15 dk — Önerilen)</option>
+              <option value="20" ${appState.settings.dailyCount === 20 ? 'selected' : ''}>20 Soru (~20 dk)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Zorluk Seviyesi</span>
+            <select id="set-diff">
+              <option value="kolay" ${appState.settings.difficulty === 'kolay' ? 'selected' : ''}>Kolay (Başlangıç)</option>
+              <option value="orta" ${appState.settings.difficulty === 'orta' ? 'selected' : ''}>Orta (3. Sınıf Standart)</option>
+              <option value="zor" ${appState.settings.difficulty === 'zor' ? 'selected' : ''}>Zor (İleri Seviye)</option>
+            </select>
+          </label>
+          <label class="field-check">
+            <input type="checkbox" id="set-sound" ${appState.settings.soundEnabled ? 'checked' : ''} />
+            <span>Ses efektleri açık</span>
+          </label>
+          <div class="settings-actions">
+            <button class="btn btn-primary" data-action="save-settings">💾 Ayarları Kaydet</button>
+            <button class="btn btn-danger-outline" data-action="confirm-reset">🗑️ İlerlemeyi Sıfırla</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function render() {
+  if (view === 'home') root.innerHTML = renderHome();
+  else if (view === 'quiz') root.innerHTML = renderQuiz();
+  else if (view === 'results') root.innerHTML = renderResults();
+  else if (view === 'parent') root.innerHTML = renderParent();
+}
+
+// Delegated event handling
+root.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+
+  if (action === 'start-daily') startSession('daily');
+  else if (action === 'start-bonus') startSession('daily', { bonus: true });
+  else if (action === 'start-exam') startSession('exam', { count: 20 });
+  else if (action === 'start-cat') startSession('category', { categoryId: btn.dataset.cat });
+  else if (action === 'open-parent') { clearTimers(); view = 'parent'; render(); }
+  else if (action === 'go-home') { clearTimers(); session = null; view = 'home'; render(); }
+  else if (action === 'open-install') {
+    document.getElementById('install-dialog')?.showModal();
+  }
+  else if (action === 'skip-memory') {
+    if (!session) return;
+    if (memoryTimerId) { clearInterval(memoryTimerId); memoryTimerId = null; }
+    session.memoryRevealed[session.currentIdx] = true;
+    render();
+  }
+  else if (action === 'pick-opt') {
+    if (!session) return;
+    const idx = Number(btn.dataset.idx);
+    const q = session.questions[session.currentIdx];
+    if (session.mode !== 'exam' && session.answers[session.currentIdx] !== null) return;
+    session.answers[session.currentIdx] = idx;
+    if (session.mode !== 'exam') {
+      if (idx === q.correctIndex) playCorrect(appState.settings.soundEnabled);
+      else playWrong(appState.settings.soundEnabled);
+    }
+    render();
+  }
+  else if (action === 'next-q') {
+    if (!session) return;
+    if (session.currentIdx < session.questions.length - 1) {
+      session.currentIdx += 1;
+      render();
+      initCurrentQuestionTimers();
+    } else {
+      finishSession();
+    }
+  }
+  else if (action === 'prev-q') {
+    if (!session || session.currentIdx === 0) return;
+    session.currentIdx -= 1;
+    render();
+    initCurrentQuestionTimers();
+  }
+  else if (action === 'jump-q') {
+    if (!session) return;
+    session.currentIdx = Number(btn.dataset.idx);
+    render();
+    initCurrentQuestionTimers();
+  }
+  else if (action === 'finish-exam') {
+    if (!session) return;
+    const unanswered = session.answers.filter((a) => a === null).length;
+    if (unanswered > 0) {
+      const dlg = document.getElementById('confirm-dialog');
+      const msg = document.getElementById('confirm-dialog-msg');
+      const okBtn = document.getElementById('confirm-dialog-ok');
+      msg.textContent = `${unanswered} soruyu henüz işaretlemedin. Yine de sınavı bitirmek istiyor musun?`;
+      okBtn.onclick = () => { dlg.close(); finishSession(); };
+      dlg.showModal();
+    } else {
+      finishSession();
+    }
+  }
+  else if (action === 'exit-quiz') {
+    const dlg = document.getElementById('confirm-dialog');
+    const msg = document.getElementById('confirm-dialog-msg');
+    const okBtn = document.getElementById('confirm-dialog-ok');
+    msg.textContent = 'Bu çalışmadan çıkarsan mevcut ilerleme kaydedilmeyecek. Çıkmak istiyor musun?';
+    okBtn.onclick = () => { dlg.close(); clearTimers(); session = null; view = 'home'; render(); };
+    dlg.showModal();
+  }
+  else if (action === 'retry-mode') {
+    if (!lastResult) { view = 'home'; render(); return; }
+    if (lastResult.mode === 'category') startSession('category', { categoryId: lastResult.categoryId });
+    else if (lastResult.mode === 'exam') startSession('exam', { count: 20 });
+    else startSession('daily', { bonus: true });
+  }
+  else if (action === 'save-settings') {
+    appState.settings.studentName = document.getElementById('set-name').value.trim();
+    appState.settings.dailyCount = Number(document.getElementById('set-count').value);
+    appState.settings.difficulty = document.getElementById('set-diff').value;
+    appState.settings.soundEnabled = document.getElementById('set-sound').checked;
+    saveState(appState);
+    btn.textContent = '✅ Kaydedildi!';
+    setTimeout(() => { btn.textContent = '💾 Ayarları Kaydet'; }, 1500);
+  }
+  else if (action === 'confirm-reset') {
+    const dlg = document.getElementById('confirm-dialog');
+    const msg = document.getElementById('confirm-dialog-msg');
+    const okBtn = document.getElementById('confirm-dialog-ok');
+    msg.textContent = 'Tüm çalışma geçmişi, yıldızlar ve istatistikler silinecek. Emin misiniz?';
+    okBtn.onclick = () => {
+      dlg.close();
+      appState = resetState();
+      render();
+    };
+    dlg.showModal();
+  }
+});
+
+// Close dialogs on backdrop click or cancel button
+document.querySelectorAll('dialog').forEach((dlg) => {
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+});
+
+// Register service worker for offline tablet usage
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+render();

@@ -1,0 +1,129 @@
+/**
+ * Unified BİLSEM 3. Sınıf Question Registry & Session Builders
+ */
+import { createRng, shuffle } from './svgHelpers.js';
+import { generateMatrixQuestion } from './matrix.js';
+import { generateSequenceQuestion } from './sequence.js';
+import { generateAnalogyQuestion } from './analogy.js';
+import { generateCipherQuestion } from './cipher.js';
+import { generateSpatialQuestion } from './spatial.js';
+import { generateMemoryQuestion } from './memory.js';
+import { generateOddOneOutQuestion } from './oddOneOut.js';
+
+export const CATEGORIES = [
+  {
+    id: 'matrix',
+    name: 'Matris Tamamlama',
+    shortName: 'Matris',
+    icon: '🧩',
+    color: '#2563EB',
+    bg: '#EFF6FF',
+    desc: '2×2 ve 3×3 şekil tablolarında kuralı bul',
+    generator: generateMatrixQuestion,
+  },
+  {
+    id: 'sequence',
+    name: 'Şekil Örüntüsü',
+    shortName: 'Örüntü',
+    icon: '🔄',
+    color: '#7C3AED',
+    bg: '#F5F3FF',
+    desc: 'Dönen, ilerleyen ve tekrar eden diziler',
+    generator: generateSequenceQuestion,
+  },
+  {
+    id: 'analogy',
+    name: 'Görsel Benzeşim',
+    shortName: 'Benzeşim',
+    icon: '🔗',
+    color: '#0D9488',
+    bg: '#F0FDFA',
+    desc: 'İki şekil arasındaki ilişkiyi diğerine uygula',
+    generator: generateAnalogyQuestion,
+  },
+  {
+    id: 'cipher',
+    name: 'Şifreleme & Kodlama',
+    shortName: 'Şifreleme',
+    icon: '🔐',
+    color: '#D97706',
+    bg: '#FFFBEB',
+    desc: 'Şekil-rakam eşleştirme bulmacaları',
+    generator: generateCipherQuestion,
+  },
+  {
+    id: 'spatial',
+    name: 'Küp Sayma & Simetri',
+    shortName: 'Küp & Simetri',
+    icon: '🧊',
+    color: '#0284C7',
+    bg: '#F0F9FF',
+    desc: '3B küp yapıları ve ayna simetrisi',
+    generator: generateSpatialQuestion,
+  },
+  {
+    id: 'memory',
+    name: 'Görsel Hafıza',
+    shortName: 'Hafıza',
+    icon: '👀',
+    color: '#DB2777',
+    bg: '#FDF2F8',
+    desc: 'Kısa süre bak, şekilleri ve yerlerini hatırla',
+    generator: generateMemoryQuestion,
+  },
+  {
+    id: 'odd',
+    name: 'Farklı Olanı Bul',
+    shortName: 'Dikkat',
+    icon: '🔎',
+    color: '#16A34A',
+    bg: '#F0FDF4',
+    desc: 'Döndürme, dikkat ve kural dışı şekli yakala',
+    generator: generateOddOneOutQuestion,
+  },
+];
+
+export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+/**
+ * Generates a balanced daily mission deterministically seeded by YYYY-MM-DD.
+ */
+export function generateDailyMission(dateStr, count = 15, difficulty = 'orta') {
+  const rng = createRng(`bilsem-daily-${dateStr}-${difficulty}`);
+  const questions = [];
+  const catOrder = shuffle(rng, CATEGORIES);
+
+  for (let i = 0; i < count; i++) {
+    const cat = catOrder[i % catOrder.length];
+    const q = cat.generator(rng, difficulty);
+    questions.push({ ...q, id: `daily-${dateStr}-${i}` });
+  }
+  return shuffle(rng, questions);
+}
+
+/**
+ * Generates a focused practice session for a single category.
+ */
+export function generateCategoryQuiz(categoryId, count = 10, difficulty = 'orta', seed = Date.now()) {
+  const cat = CATEGORY_MAP[categoryId] || CATEGORIES[0];
+  const rng = createRng(`bilsem-cat-${categoryId}-${seed}`);
+  const questions = [];
+  for (let i = 0; i < count; i++) {
+    questions.push({ ...cat.generator(rng, difficulty), id: `cat-${categoryId}-${i}` });
+  }
+  return questions;
+}
+
+/**
+ * Generates a timed mock exam simulating BİLSEM Ön Değerlendirme.
+ */
+export function generateMockExam(count = 20, difficulty = 'orta', seed = Date.now()) {
+  const rng = createRng(`bilsem-exam-${seed}`);
+  const questions = [];
+  const catOrder = shuffle(rng, CATEGORIES);
+  for (let i = 0; i < count; i++) {
+    const cat = catOrder[i % catOrder.length];
+    questions.push({ ...cat.generator(rng, difficulty), id: `exam-${i}` });
+  }
+  return shuffle(rng, questions);
+}

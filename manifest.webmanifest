@@ -1,0 +1,19 @@
+{
+  "name": "BİLSEM 3. Sınıf Günlük Çalışma",
+  "short_name": "BİLSEM 3",
+  "description": "3. sınıf BİLSEM ön değerlendirme sınavı için reklamsız, günlük tablet çalışma uygulaması.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F7FB",
+  "theme_color": "#2563EB",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

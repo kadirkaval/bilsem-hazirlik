@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563EB" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="BİLSEM 3. Sınıf" />
+  <title>BİLSEM 3. Sınıf — Günlük Tablet Çalışma</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <h3 id="confirm-dialog-title">Onay</h3>
+    <p id="confirm-dialog-msg"></p>
+    <div class="dialog-actions">
+      <button class="btn btn-ghost" onclick="this.closest('dialog').close()">Vazgeç</button>
+      <button class="btn btn-primary" id="confirm-dialog-ok">Evet, Devam Et</button>
+    </div>
+  </dialog>
+
+  <dialog id="install-dialog" aria-labelledby="install-dialog-title">
+    <h3 id="install-dialog-title">📲 Tabletin Ana Ekranına Ekleme</h3>
+    <p>Bu uygulamayı tabletin ana ekranına eklediğinizde tam ekran, reklamsız ve internet yokken bile uygulama gibi çalışır:</p>
+    <p><strong>iPad (Safari):</strong></p>
+    <ol>
+      <li>Üst çubuktaki <strong>Paylaş</strong> (yukarı ok) simgesine dokunun.</li>
+      <li><strong>Ana Ekrana Ekle</strong> seçeneğine dokunun ve <strong>Ekle</strong> deyin.</li>
+    </ol>
+    <p><strong>Android Tablet (Chrome):</strong></p>
+    <ol>
+      <li>Sağ üstteki <strong>⋮ (üç nokta)</strong> menüsüne dokunun.</li>
+      <li><strong>Ana ekrana ekle</strong> veya <strong>Uygulamayı yükle</strong> seçeneğine dokunun.</li>
+    </ol>
+    <div class="dialog-actions">
+      <button class="btn btn-primary" onclick="this.closest('dialog').close()">Anladım</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
