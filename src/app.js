@@ -25,6 +25,7 @@ import {
   getLastNDays,
 } from './storage.js';
 import { playCorrect, playWrong, playComplete } from './sound.js';
+import { speakTurkish, stopSpeaking, isSpeechSupported } from './speech.js';
 import { DAILY_PLAN } from './plan.js';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -51,6 +52,7 @@ window.addEventListener('appinstalled', () => {
 const root = document.getElementById('app');
 
 function clearTimers() {
+  stopSpeaking();
   if (memoryTimerId) {
     clearInterval(memoryTimerId);
     memoryTimerId = null;
@@ -100,8 +102,8 @@ function startSession(mode, opts = {}) {
   } else if (mode === 'exam') {
     const count = opts.count || 20;
     questions = generateMockExam(count, difficulty, Date.now());
-    title = 'Süreli Mini Deneme';
-    timeLimitSec = Math.round(count * 45); // 15 min for 20 questions
+    title = 'Süreli BİLSEM Denemesi';
+    timeLimitSec = appState.settings.questionTimerSec || 45; // per-question timer
   }
 
   session = {
@@ -113,39 +115,86 @@ function startSession(mode, opts = {}) {
     answers: Array(questions.length).fill(null),
     hintsShown: Array(questions.length).fill(false),
     savedStuck: Array(questions.length).fill(false),
+    audioTranscriptShown: Array(questions.length).fill(false),
     memoryRevealed: questions.map((q) => !q.memoryPhase),
     memoryRemaining: 0,
     startedAt: Date.now(),
-    remainingSec: timeLimitSec,
+    perQuestionLimit: timeLimitSec,
+    questionRemainingSec: timeLimitSec,
   };
 
   view = 'quiz';
   render();
   initCurrentQuestionTimers();
+}
 
-  if (mode === 'exam' && timeLimitSec) {
-    examTimerId = setInterval(() => {
-      if (!session || view !== 'quiz') return;
-      session.remainingSec -= 1;
-      const el = document.getElementById('exam-timer-val');
-      if (el) el.textContent = formatClock(session.remainingSec);
-      if (session.remainingSec <= 0) {
+function startPerQuestionTimer() {
+  if (examTimerId) {
+    clearInterval(examTimerId);
+    examTimerId = null;
+  }
+  if (!session || session.mode !== 'exam' || !session.perQuestionLimit) return;
+  session.questionRemainingSec = session.perQuestionLimit;
+  updatePerQuestionTimerUI();
+
+  examTimerId = setInterval(() => {
+    if (!session || view !== 'quiz') return;
+    // Pause per-question countdown while memory preview is still showing
+    const q = session.questions[session.currentIdx];
+    if (q.memoryPhase && !session.memoryRevealed[session.currentIdx]) return;
+
+    session.questionRemainingSec -= 1;
+    updatePerQuestionTimerUI();
+    if (session.questionRemainingSec <= 0) {
+      clearInterval(examTimerId);
+      examTimerId = null;
+      if (session.currentIdx < session.questions.length - 1) {
+        session.currentIdx += 1;
+        render();
+        initCurrentQuestionTimers();
+      } else {
         finishSession();
       }
-    }, 1000);
+    }
+  }, 1000);
+}
+
+function updatePerQuestionTimerUI() {
+  if (!session) return;
+  const el = document.getElementById('exam-timer-val');
+  const chip = document.getElementById('exam-timer-chip');
+  if (el) el.textContent = `${Math.max(0, session.questionRemainingSec)} sn`;
+  if (chip) {
+    chip.classList.toggle('timer-warn', session.questionRemainingSec <= 10 && session.questionRemainingSec > 5);
+    chip.classList.toggle('timer-danger', session.questionRemainingSec <= 5);
   }
 }
 
+function speakCurrentQuestion() {
+  if (!session) return;
+  const q = session.questions[session.currentIdx];
+  if (!q) return;
+  const textToSpeak = q.audioPrompt || q.prompt;
+  speakTurkish(textToSpeak);
+}
+
 function initCurrentQuestionTimers() {
+  stopSpeaking();
   if (memoryTimerId) {
     clearInterval(memoryTimerId);
     memoryTimerId = null;
   }
   if (!session) return;
+  if (session.mode === 'exam') {
+    startPerQuestionTimer();
+  }
   const q = session.questions[session.currentIdx];
   if (q.memoryPhase && !session.memoryRevealed[session.currentIdx]) {
     session.memoryRemaining = q.memoryPhase.durationSec;
     updateMemoryCountdownUI();
+    if (appState.settings.autoSpeak) {
+      speakTurkish(q.memoryPhase.instruction);
+    }
     memoryTimerId = setInterval(() => {
       session.memoryRemaining -= 1;
       if (session.memoryRemaining <= 0) {
@@ -153,10 +202,13 @@ function initCurrentQuestionTimers() {
         memoryTimerId = null;
         session.memoryRevealed[session.currentIdx] = true;
         render();
+        if (appState.settings.autoSpeak) speakCurrentQuestion();
       } else {
         updateMemoryCountdownUI();
       }
     }, 1000);
+  } else if (q.audioPrompt || appState.settings.autoSpeak) {
+    speakCurrentQuestion();
   }
 }
 
@@ -318,9 +370,9 @@ function renderHome() {
         </article>
 
         <article class="hero-card hero-exam">
-          <div class="hero-tag">⏱️ Gerçek Sınav Provası</div>
+          <div class="hero-tag">⏱️ Gerçek BİLSEM Provası</div>
           <h2>Süreli Mini Deneme</h2>
-          <p>Tablet sınavı temposuna alışmak için <strong>20 soru · 15 dakika</strong>. Sonuçlar ve çözümler sınav bitiminde gösterilir.</p>
+          <p>Gerçek tablet sınavı gibi <strong>her soru için ${appState.settings.questionTimerSec || 45} saniye</strong> süre ve sesli yönergeler (20 soru · süre dolunca sıradaki soruya geçer).</p>
           <div class="hero-actions">
             <button class="btn btn-amber btn-lg" data-action="start-exam">📝 Denemeyi Başlat</button>
           </div>
@@ -440,10 +492,23 @@ function renderQuiz() {
       `
       : '';
 
+    const audioControlsHtml = q.audioPrompt
+      ? `<div class="audio-controls">
+          <button class="btn btn-audio btn-lg" data-action="speak-q">🔊 Sesli Soruyu Dinle / Tekrar Dinle</button>
+          ${!isExam
+            ? `<button class="btn btn-ghost btn-sm" data-action="toggle-transcript">${session.audioTranscriptShown[session.currentIdx] ? '🙈 Metni Gizle' : '📝 Metni Göster'}</button>`
+            : ''}
+        </div>
+        ${session.audioTranscriptShown[session.currentIdx] ? `<div class="audio-transcript">“${escapeHtml(q.audioPrompt)}”</div>` : ''}`
+      : (isSpeechSupported()
+          ? `<div class="audio-controls"><button class="btn btn-ghost btn-sm" data-action="speak-q">🔊 Soruyu Sesli Dinle</button></div>`
+          : '');
+
     bodyHtml = `
       <div class="quiz-workspace ${hasPromptSvg ? 'has-visual' : 'options-only'}">
         <div class="prompt-panel">
           <p class="prompt-text">${escapeHtml(q.prompt)}</p>
+          ${audioControlsHtml}
           ${hasPromptSvg ? `<div class="prompt-visual">${q.promptSvg}</div>` : ''}
           ${hintHtml}
         </div>
@@ -467,7 +532,7 @@ function renderQuiz() {
           <span class="q-counter">Soru <strong>${session.currentIdx + 1}</strong> / ${total}</span>
         </div>
         ${session.mode === 'exam'
-          ? `<div class="timer-chip">⏱️ <strong id="exam-timer-val">${formatClock(session.remainingSec)}</strong></div>`
+          ? `<div id="exam-timer-chip" class="timer-chip">⏱️ <strong id="exam-timer-val">${Math.max(0, session.questionRemainingSec)} sn</strong></div>`
           : `<div class="session-title">${escapeHtml(session.title)}</div>`}
       </header>
 
@@ -765,9 +830,21 @@ function renderParent() {
               <option value="zor" ${appState.settings.difficulty === 'zor' ? 'selected' : ''}>Zor (İleri Seviye)</option>
             </select>
           </label>
+          <label class="field">
+            <span>Denemede Soru Başına Süre</span>
+            <select id="set-qtimer">
+              <option value="30" ${(appState.settings.questionTimerSec || 45) === 30 ? 'selected' : ''}>30 Saniye (Hızlı Tempo)</option>
+              <option value="45" ${(appState.settings.questionTimerSec || 45) === 45 ? 'selected' : ''}>45 Saniye (BİLSEM Standart)</option>
+              <option value="60" ${(appState.settings.questionTimerSec || 45) === 60 ? 'selected' : ''}>60 Saniye (Rahat Tempo)</option>
+            </select>
+          </label>
           <label class="field-check">
             <input type="checkbox" id="set-sound" ${appState.settings.soundEnabled ? 'checked' : ''} />
             <span>Ses efektleri açık</span>
+          </label>
+          <label class="field-check">
+            <input type="checkbox" id="set-autospeak" ${appState.settings.autoSpeak !== false ? 'checked' : ''} />
+            <span>Soruları otomatik sesli oku (Türkçe)</span>
           </label>
           <div class="settings-actions">
             <button class="btn btn-primary" data-action="save-settings">💾 Ayarları Kaydet</button>
@@ -940,10 +1017,20 @@ root.addEventListener('click', (e) => {
     appState.settings.studentName = document.getElementById('set-name').value.trim();
     appState.settings.dailyCount = Number(document.getElementById('set-count').value);
     appState.settings.difficulty = document.getElementById('set-diff').value;
+    appState.settings.questionTimerSec = Number(document.getElementById('set-qtimer').value);
     appState.settings.soundEnabled = document.getElementById('set-sound').checked;
+    appState.settings.autoSpeak = document.getElementById('set-autospeak').checked;
     saveState(appState);
     btn.textContent = '✅ Kaydedildi!';
     setTimeout(() => { btn.textContent = '💾 Ayarları Kaydet'; }, 1500);
+  }
+  else if (action === 'speak-q') {
+    speakCurrentQuestion();
+  }
+  else if (action === 'toggle-transcript') {
+    if (!session) return;
+    session.audioTranscriptShown[session.currentIdx] = !session.audioTranscriptShown[session.currentIdx];
+    render();
   }
   else if (action === 'show-hint') {
     if (!session) return;

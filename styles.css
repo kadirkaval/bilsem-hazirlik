@@ -538,6 +538,53 @@ button, input, select {
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 0.95rem;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.timer-chip.timer-warn {
+  background: #FFEDD5;
+  border-color: #F97316;
+  color: #C2410C;
+}
+
+.timer-chip.timer-danger {
+  background: #FEE2E2;
+  border-color: #EF4444;
+  color: #B91C1C;
+}
+
+.audio-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.btn-audio {
+  background: #FFF1F2;
+  color: #BE123C;
+  border: 1.5px solid #FDA4AF;
+}
+
+.btn-audio:hover {
+  background: #FFE4E6;
+}
+
+.audio-transcript {
+  background: #F8FAFC;
+  border: 1.5px dashed #CBD5E1;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin: 8px 0 4px;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.opt-visual .audio-strip-svg {
+  width: 156px;
+  height: 64px;
 }
 
 .session-title {

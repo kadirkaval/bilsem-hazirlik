@@ -50,11 +50,11 @@ assert.deepEqual(d1, d2, 'daily mission should be deterministic per date');
 const exam = generateMockExam(20, 'orta', 999);
 assert.equal(exam.length, 20);
 const catsCovered = new Set(exam.map((q) => q.category));
-assert.equal(catsCovered.size, 7, 'mock exam should cover all 7 categories');
+assert.equal(catsCovered.size, CATEGORIES.length, 'mock exam should cover all categories');
 
-// Verify diagnostic placement test (21 questions: 3 per category across 3 difficulties)
+// Verify diagnostic placement test (3 per category across 3 difficulties)
 const diag = generateDiagnosticTest(777);
-assert.equal(diag.length, 21, 'diagnostic test should have 21 questions');
+assert.equal(diag.length, CATEGORIES.length * 3, 'diagnostic test should have 3 questions per category');
 const diagCounts = {};
 for (const q of diag) {
   diagCounts[q.category] = (diagCounts[q.category] || 0) + 1;
@@ -64,4 +64,4 @@ for (const cat of CATEGORIES) {
   assert.equal(diagCounts[cat.id], 3, `diagnostic must have 3 questions for ${cat.id}`);
 }
 
-console.log(`ALL CHECKS PASSED! Verified ${totalChecked} category questions + daily mission + mock exam + 21-question diagnostic test.`);
+console.log(`ALL CHECKS PASSED! Verified ${totalChecked} category questions + daily mission + mock exam + ${diag.length}-question diagnostic test.`);

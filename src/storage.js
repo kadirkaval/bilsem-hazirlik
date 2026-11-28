@@ -34,6 +34,8 @@ function defaultState() {
       dailyCount: 15,
       difficulty: 'orta',
       soundEnabled: true,
+      autoSpeak: true,
+      questionTimerSec: 45,
     },
     stars: 0,
     hintsUsed: 0,

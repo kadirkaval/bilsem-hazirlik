@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilsem-hazirlik-v6';
+const CACHE_NAME = 'bilsem-hazirlik-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './src/plan.js',
   './src/storage.js',
   './src/sound.js',
+  './src/speech.js',
   './src/generators/index.js',
   './src/generators/svgHelpers.js',
   './src/generators/matrix.js',
@@ -20,6 +21,7 @@ const ASSETS = [
   './src/generators/spatial.js',
   './src/generators/memory.js',
   './src/generators/oddOneOut.js',
+  './src/generators/auditory.js',
 ];
 
 self.addEventListener('install', (event) => {

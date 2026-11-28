@@ -7,21 +7,23 @@
 
 export const DAILY_PLAN = {
   updatedAt: '2026-11-29',
-  coachNote: 'Benzeşim ve Örüntüde harikasın! Bugün acele etmeden Hafıza, Dikkat ve Şifreleme konularını güçlendiriyoruz.',
+  coachNote: 'Benzeşim ve Örüntüde harikasın! Bugün acele etmeden Hafıza, Dikkat, Şifreleme ve yeni Sesli Dinleme sorularına odaklanıyoruz.',
   // Her kategorinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
     memory: 3,
     odd: 3,
     cipher: 3,
+    auditory: 2,
     matrix: 1,
     spatial: 1,
     sequence: 1,
     analogy: 1,
   },
-  // Öncelikli 2 konuda önce temel oturtmak için 'kolay' seviye ile başlıyoruz
+  // Öncelikli konularda önce temel oturtmak için 'kolay' seviye ile başlıyoruz
   categoryDifficulty: {
     memory: 'kolay',
     cipher: 'kolay',
+    auditory: 'kolay',
     odd: 'orta',
     matrix: 'orta',
     spatial: 'orta',

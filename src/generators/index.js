@@ -10,6 +10,7 @@ import { generateCipherQuestion } from './cipher.js';
 import { generateSpatialQuestion } from './spatial.js';
 import { generateMemoryQuestion } from './memory.js';
 import { generateOddOneOutQuestion } from './oddOneOut.js';
+import { generateAuditoryQuestion } from './auditory.js';
 
 export const CATEGORIES = [
   {
@@ -82,6 +83,16 @@ export const CATEGORIES = [
     desc: 'Döndürme, dikkat ve kural dışı şekli yakala',
     generator: generateOddOneOutQuestion,
   },
+  {
+    id: 'auditory',
+    name: 'Sesli Hafıza & Dinleme',
+    shortName: 'Sesli',
+    icon: '🎧',
+    color: '#E11D48',
+    bg: '#FFF1F2',
+    desc: 'Sesli yönergeleri dinle, sırayı ve tersten sayıları bul',
+    generator: generateAuditoryQuestion,
+  },
 ];
 
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
@@ -107,6 +118,8 @@ export function getQuestionHint(q) {
       return 'Önce en iyi hatırladığın bir şeklin yerini ve rengini kontrol ederek yanlış tabloları ele!';
     case 'odd':
       return 'Üç seçenek aynı kuralı paylaşıyor (aynı sayı, aynı iç-dış şekil kuralı veya döndürülmüş aynı şekil). Kuralı bozan tek seçeneği yakala!';
+    case 'auditory':
+      return 'Tekrar Dinle butonuna basıp söylenenleri içinden tekrar et. İlk duyduğun şekil veya rakamla yanlış seçenekleri hemen eleyebilirsin!';
     default:
       return 'Şekillerin rengine, sayısına ve yönüne dikkatlice bakarak kuralı bulmaya çalış.';
   }
