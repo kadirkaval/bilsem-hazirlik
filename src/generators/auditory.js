@@ -1,148 +1,196 @@
 /**
- * Sesli Hafıza & İşitsel Dikkat (BİLSEM Listening & Auditory Working Memory)
+ * Sesli Hikaye & İşitsel Bellek (Gerçek BİLSEM Dinlediğini Anlama / Pasaj Soruları)
+ * 10-15 saniyelik bol betimlemeli kısa çocuk hikayesi okunur, ardından pasajdaki
+ * isim, şehir, araç, renk, hayvan, eşya veya kişi detaylarından biri sorulur.
  */
 import {
-  PALETTE,
-  SHAPES,
   pick,
   pickDistinct,
-  renderShape,
   wrapSvg,
   finalizeOptions,
 } from './svgHelpers.js';
 
-function drawMiniStrip(items) {
-  const n = items.length;
-  const cell = 44;
-  const gap = 4;
-  const w = n * cell + (n - 1) * gap + 8;
-  const h = 54;
-  let inner = '';
-  items.forEach((it, i) => {
-    const x = 4 + i * (cell + gap);
-    inner += `<rect x="${x}" y="5" width="${cell}" height="${cell}" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.6" />`;
-    inner += `<g transform="translate(${x}, 5) scale(${cell / 100})">${renderShape(it.shape.id, { cx: 50, cy: 50, r: 30, color: it.color.hex })}</g>`;
-  });
-  return wrapSvg(inner, w, h, 'audio-strip-svg');
-}
+const NAMES = [
+  'Elif', 'Kerem', 'Defne', 'Mert', 'Zeynep', 'Arda', 'Mira', 'Tuna', 'Selin', 'Ege',
+];
 
-function generateSpokenSequence(rng, difficulty) {
-  const len = difficulty === 'kolay' ? 2 : (difficulty === 'zor' ? 4 : 3);
-  const shapes = pickDistinct(rng, SHAPES, len + 1);
-  const colors = pickDistinct(rng, PALETTE, len + 1);
-  const seq = Array.from({ length: len }, (_, i) => ({ shape: shapes[i], color: colors[i] }));
+const DAYS = [
+  'Güneşli bir cumartesi sabahı',
+  'Serin bir pazar öğleden sonra',
+  'Yağmurlu bir salı sabahı',
+  'Rüzgarlı bir cuma günü',
+  'Güzel bir ilkbahar sabahı',
+  'Ilık bir sonbahar günü',
+];
 
-  const spokenItems = seq.map((it) => `${it.color.name.toLowerCase()} ${it.shape.name}`).join(', sonra ');
-  const speechText = `Dikkatlice dinle ve doğru sırayı bul: Önce ${spokenItems}.`;
+const CITIES = [
+  { nom: 'İzmir', to: "İzmir'e" },
+  { nom: 'Antalya', to: "Antalya'ya" },
+  { nom: 'Bursa', to: "Bursa'ya" },
+  { nom: 'Konya', to: "Konya'ya" },
+  { nom: 'Trabzon', to: "Trabzon'a" },
+  { nom: 'Ankara', to: "Ankara'ya" },
+  { nom: 'Eskişehir', to: "Eskişehir'e" },
+  { nom: 'Mersin', to: "Mersin'e" },
+];
 
-  const makeKey = (arr) => arr.map((it) => `${it.color.id}-${it.shape.id}`).join('|');
-  const correct = { key: makeKey(seq), svg: drawMiniStrip(seq) };
+const VEHICLES = [
+  { nom: 'Tren', by: 'trene' },
+  { nom: 'Vapur', by: 'vapura' },
+  { nom: 'Otobüs', by: 'otobüse' },
+  { nom: 'Uçak', by: 'uçağa' },
+  { nom: 'Tramvay', by: 'tramvaya' },
+  { nom: 'Minibüs', by: 'minibüse' },
+];
 
-  // Distractor 1: swap first two
-  const d1 = [...seq];
-  [d1[0], d1[1]] = [d1[1], d1[0]];
+const COLORS = [
+  { nom: 'Mavi', adj: 'mavi' },
+  { nom: 'Kırmızı', adj: 'kırmızı' },
+  { nom: 'Sarı', adj: 'sarı' },
+  { nom: 'Yeşil', adj: 'yeşil' },
+  { nom: 'Mor', adj: 'mor' },
+  { nom: 'Turuncu', adj: 'turuncu' },
+];
 
-  // Distractor 2: reverse or swap last two
-  const d2 = len >= 3 ? [...seq] : [seq[1], { shape: shapes[len], color: colors[1] }];
-  if (len >= 3) [d2[len - 2], d2[len - 1]] = [d2[len - 1], d2[len - 2]];
+const ITEMS = [
+  { nom: 'sırt çantasını', title: 'sırt çantası' },
+  { nom: 'şemsiyesini', title: 'şemsiye' },
+  { nom: 'şapkasını', title: 'şapka' },
+  { nom: 'suluğunu', title: 'suluk' },
+  { nom: 'defterini', title: 'defter' },
+  { nom: 'atkısını', title: 'atkı' },
+];
 
-  // Distractor 3: change color of one item
-  const d3 = seq.map((it, idx) => (idx === 0 ? { shape: it.shape, color: colors[len] } : it));
+const COMPANIONS = [
+  { nom: 'Dedesi', with: 'dedesiyle' },
+  { nom: 'Halası', with: 'halasıyla' },
+  { nom: 'Teyzesi', with: 'teyzesiyle' },
+  { nom: 'Ağabeyi', with: 'ağabeyiyle' },
+  { nom: 'Kuzeni', with: 'kuzeniyle' },
+  { nom: 'Anneannesi', with: 'anneannesiyle' },
+];
 
-  // Distractor 4: change shape of last item
-  const d4 = seq.map((it, idx) => (idx === len - 1 ? { shape: shapes[len], color: it.color } : it));
+const ANIMALS = [
+  { nom: 'Kedi', phrase: 'küçük bir kedi' },
+  { nom: 'Köpek', phrase: 'benekli bir köpek' },
+  { nom: 'Sincap', phrase: 'sevimli bir sincap' },
+  { nom: 'Kuş', phrase: 'renkli bir kuş' },
+  { nom: 'Tavşan', phrase: 'beyaz bir tavşan' },
+  { nom: 'Kaplumbağa', phrase: 'minik bir kaplumbağa' },
+];
 
-  const distractors = [d1, d2, d3, d4].map((arr) => ({ key: makeKey(arr), svg: drawMiniStrip(arr) }));
-  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+const SNACKS = [
+  { nom: 'Elmalı kek', phrase: 'elmalı kek' },
+  { nom: 'Çilekli dondurma', phrase: 'çilekli dondurma' },
+  { nom: 'Peynirli poğaça', phrase: 'peynirli poğaça' },
+  { nom: 'Muzlu süt', phrase: 'muzlu süt' },
+  { nom: 'Cevizli kurabiye', phrase: 'cevizli kurabiye' },
+  { nom: 'Portakal suyu', phrase: 'portakal suyu' },
+];
 
-  return {
-    category: 'auditory',
-    audioPrompt: speechText,
-    prompt: '🎧 Sesli yönergeyi dinle ve söylenen sırayı işaretle!',
-    promptSvg: '',
-    options,
-    correctIndex,
-    explanation: `Sesli olarak söylenen doğru sıra: ${seq.map((it) => `${it.color.name} ${it.shape.name}`).join(' → ')}.`,
-  };
-}
-
-function generateReverseDigits(rng, difficulty) {
-  const len = difficulty === 'kolay' ? 3 : 4;
-  const digits = pickDistinct(rng, ['1', '2', '3', '4', '5', '6', '7', '8', '9'], len + 1);
-  const seq = digits.slice(0, len);
-  const reversed = [...seq].reverse();
-
-  const speechText = `Söyleyeceğim rakamları aklında tut ve tersten okunuşunu bul: ${seq.join(', ')}. Tekrar ediyorum: ${seq.join(', ')}.`;
-
-  const makeNumSvg = (arr) =>
-    wrapSvg(
-      `<text x="50" y="60" text-anchor="middle" font-size="24" font-weight="800" letter-spacing="2" fill="#0F172A">${arr.join(' ')}</text>`,
-      100,
-      100,
-      'text-option-svg'
-    );
-
-  const ansStr = reversed.join(' ');
-  const correct = { key: ansStr, svg: makeNumSvg(reversed) };
-
-  const d1 = [...seq]; // forward (not reversed!)
-  const d2 = [...reversed];
-  [d2[0], d2[1]] = [d2[1], d2[0]];
-  const d3 = [...reversed];
-  [d3[len - 2], d3[len - 1]] = [d3[len - 1], d3[len - 2]];
-  const d4 = [...reversed];
-  d4[1] = digits[len];
-
-  const distractors = [d1, d2, d3, d4].map((arr) => ({ key: arr.join(' '), svg: makeNumSvg(arr) }));
-  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
-
-  return {
-    category: 'auditory',
-    audioPrompt: speechText,
-    prompt: '🎧 Söylenen rakamların TERSTEN (sondan başa) yazılışı hangisidir?',
-    promptSvg: '',
-    options,
-    correctIndex,
-    explanation: `Söylenen dizi "${seq.join(' ')}" idi. Sondan başa (tersten) yazdığımızda "${ansStr}" olur.`,
-  };
-}
-
-function generateSpokenComposite(rng) {
-  // "İçinde [c2] [s2] olan [c1] [s1] hangisidir?"
-  const [s1, s2, s3] = pickDistinct(rng, SHAPES, 3);
-  const [c1, c2, c3] = pickDistinct(rng, PALETTE, 3);
-
-  const drawNested = (outerS, outerC, innerS, innerC) =>
-    wrapSvg(
-      renderShape(outerS.id, { cx: 50, cy: 50, r: 36, color: outerC.hex, fillStyle: 'solid' }) +
-      renderShape(innerS.id, { cx: 50, cy: 50, r: 16, color: innerC.hex, fillStyle: 'solid' })
-    );
-
-  const speechText = `İçinde ${c2.name.toLowerCase()} ${s2.name} bulunan ${c1.name.toLowerCase()} ${s1.name} şeklini işaretle.`;
-
-  const correct = { key: 'ans', svg: drawNested(s1, c1, s2, c2) };
-  const distractors = [
-    { key: 'd1', svg: drawNested(s2, c2, s1, c1) },
-    { key: 'd2', svg: drawNested(s1, c2, s2, c1) },
-    { key: 'd3', svg: drawNested(s1, c1, s3, c2) },
-    { key: 'd4', svg: drawNested(s1, c1, s2, c3) },
-  ];
-
-  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
-  return {
-    category: 'auditory',
-    audioPrompt: speechText,
-    prompt: '🎧 Sesli yönergeyi dinle ve tarif edilen şekli bul!',
-    promptSvg: '',
-    options,
-    correctIndex,
-    explanation: `Dışta ${c1.name.toLowerCase()} ${s1.name}, içinde ise ${c2.name.toLowerCase()} ${s2.name} olan seçenek doğrudur.`,
-  };
+function makeWordCardSvg(text) {
+  const fontSize = text.length > 13 ? 13 : (text.length > 9 ? 15 : 18);
+  return wrapSvg(
+    `<text x="50" y="56" text-anchor="middle" font-size="${fontSize}" font-weight="800" fill="#0F172A">${text}</text>`,
+    100,
+    100,
+    'text-option-svg'
+  );
 }
 
 export function generateAuditoryQuestion(rng, difficulty = 'orta') {
-  const mode = pick(rng, ['seq', 'reverse', 'composite']);
-  if (mode === 'seq') return generateSpokenSequence(rng, difficulty);
-  if (mode === 'reverse') return generateReverseDigits(rng, difficulty);
-  return generateSpokenComposite(rng);
+  const childName = pick(rng, NAMES);
+  const day = pick(rng, DAYS);
+  const city = pick(rng, CITIES);
+  const vehicle = pick(rng, VEHICLES);
+  const [itemColor, vehicleColor] = pickDistinct(rng, COLORS, 2);
+  const item = pick(rng, ITEMS);
+  const companion = pick(rng, COMPANIONS);
+  const animal = pick(rng, ANIMALS);
+  const snack = pick(rng, SNACKS);
+
+  let passage = '';
+  let askable = [];
+
+  if (difficulty === 'kolay') {
+    passage = `${day}, ${childName} ${companion.with} birlikte ${city.to} gitmek için yola çıktı. Yanına ${itemColor.adj} ${item.nom} aldı. Birlikte ${vehicle.by} bindiler ve pencereden dışarıyı izlediler.`;
+    askable = ['name', 'city', 'vehicle', 'itemColor', 'companion'];
+  } else if (difficulty === 'zor') {
+    passage = `${day}, ${childName} ${companion.with} birlikte ${city.to} gitmek için yola çıktı. Yanına ${itemColor.adj} ${item.nom} ve biraz ${snack.phrase} aldı. İstasyonda ${vehicleColor.adj} bir ${vehicle.by} bindiler. Yol kenarındaki parkta ${animal.phrase} görünce çok mutlu oldular.`;
+    askable = ['name', 'city', 'vehicle', 'itemColor', 'vehicleColor', 'companion', 'animal', 'snack'];
+  } else {
+    passage = `${day}, ${childName} ${companion.with} birlikte ${city.to} gitmek için yola çıktı. Yanına ${itemColor.adj} ${item.nom} ve ${snack.phrase} aldı. Birlikte ${vehicle.by} bindiler. Yolculuk sırasında durakta ${animal.phrase} gördüler ve gülümsediler.`;
+    askable = ['name', 'city', 'vehicle', 'itemColor', 'companion', 'animal', 'snack'];
+  }
+
+  const targetType = pick(rng, askable);
+  let prompt = '';
+  let correctText = '';
+  let poolTexts = [];
+
+  switch (targetType) {
+    case 'name':
+      prompt = '🎧 Dinlediğin hikayedeki çocuğun adı neydi?';
+      correctText = childName;
+      poolTexts = NAMES;
+      break;
+    case 'city':
+      prompt = '🎧 Hikayede hangi şehre gidiyorlardı?';
+      correctText = city.nom;
+      poolTexts = CITIES.map((c) => c.nom);
+      break;
+    case 'vehicle':
+      prompt = '🎧 Yolculukta hangi araca bindiler?';
+      correctText = vehicle.nom;
+      poolTexts = VEHICLES.map((v) => v.nom);
+      break;
+    case 'itemColor':
+      prompt = `🎧 Yanına aldığı ${item.title} hangi renkteydi?`;
+      correctText = itemColor.nom;
+      poolTexts = COLORS.map((c) => c.nom);
+      break;
+    case 'vehicleColor':
+      prompt = `🎧 Bindikleri ${vehicle.nom.toLowerCase()} hangi renkteydi?`;
+      correctText = vehicleColor.nom;
+      poolTexts = COLORS.map((c) => c.nom);
+      break;
+    case 'companion':
+      prompt = `🎧 ${childName} kiminle birlikte yola çıkmıştı?`;
+      correctText = companion.nom;
+      poolTexts = COMPANIONS.map((c) => c.nom);
+      break;
+    case 'animal':
+      prompt = '🎧 Yolculuk sırasında hangi hayvanı gördüler?';
+      correctText = animal.nom;
+      poolTexts = ANIMALS.map((a) => a.nom);
+      break;
+    case 'snack':
+      prompt = '🎧 Yanına hangi yiyeceği / içeceği almıştı?';
+      correctText = snack.nom;
+      poolTexts = SNACKS.map((s) => s.nom);
+      break;
+    default:
+      prompt = '🎧 Hikayede hangi şehre gidiyorlardı?';
+      correctText = city.nom;
+      poolTexts = CITIES.map((c) => c.nom);
+  }
+
+  const distractors = pickDistinct(
+    rng,
+    poolTexts.filter((t) => t !== correctText),
+    3
+  ).map((t) => ({ key: t, svg: makeWordCardSvg(t), label: t }));
+
+  const correct = { key: correctText, svg: makeWordCardSvg(correctText), label: correctText };
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  return {
+    category: 'auditory',
+    audioPrompt: passage,
+    prompt,
+    promptSvg: '',
+    options,
+    correctIndex,
+    explanation: `Hikayede şöyle geçiyordu: "${passage}" Doğru cevap "${correctText}" olmalıdır.`,
+  };
 }

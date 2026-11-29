@@ -174,9 +174,8 @@ function updatePerQuestionTimerUI() {
 function speakCurrentQuestion() {
   if (!session) return;
   const q = session.questions[session.currentIdx];
-  if (!q) return;
-  const textToSpeak = q.audioPrompt || q.prompt;
-  speakTurkish(textToSpeak);
+  if (!q || !q.audioPrompt) return;
+  speakTurkish(q.audioPrompt, { rate: 0.9 });
 }
 
 function initCurrentQuestionTimers() {
@@ -193,9 +192,6 @@ function initCurrentQuestionTimers() {
   if (q.memoryPhase && !session.memoryRevealed[session.currentIdx]) {
     session.memoryRemaining = q.memoryPhase.durationSec;
     updateMemoryCountdownUI();
-    if (appState.settings.autoSpeak) {
-      speakTurkish(q.memoryPhase.instruction);
-    }
     memoryTimerId = setInterval(() => {
       session.memoryRemaining -= 1;
       if (session.memoryRemaining <= 0) {
@@ -203,12 +199,11 @@ function initCurrentQuestionTimers() {
         memoryTimerId = null;
         session.memoryRevealed[session.currentIdx] = true;
         render();
-        if (appState.settings.autoSpeak) speakCurrentQuestion();
       } else {
         updateMemoryCountdownUI();
       }
     }, 1000);
-  } else if (q.audioPrompt || appState.settings.autoSpeak) {
+  } else if (q.audioPrompt) {
     speakCurrentQuestion();
   }
 }
@@ -575,15 +570,13 @@ function renderQuiz() {
 
     const audioControlsHtml = q.audioPrompt
       ? `<div class="audio-controls">
-          <button class="btn btn-audio btn-lg" data-action="speak-q">🔊 Sesli Soruyu Dinle / Tekrar Dinle</button>
+          <button class="btn btn-audio btn-lg" data-action="speak-q">🔊 Hikayeyi Dinle / Tekrar Dinle</button>
           ${!isExam
-            ? `<button class="btn btn-ghost btn-sm" data-action="toggle-transcript">${session.audioTranscriptShown[session.currentIdx] ? '🙈 Metni Gizle' : '📝 Metni Göster'}</button>`
+            ? `<button class="btn btn-ghost btn-sm" data-action="toggle-transcript">${session.audioTranscriptShown[session.currentIdx] ? '🙈 Metni Gizle' : '📝 Hikayeyi Göster'}</button>`
             : ''}
         </div>
         ${session.audioTranscriptShown[session.currentIdx] ? `<div class="audio-transcript">“${escapeHtml(q.audioPrompt)}”</div>` : ''}`
-      : (isSpeechSupported()
-          ? `<div class="audio-controls"><button class="btn btn-ghost btn-sm" data-action="speak-q">🔊 Soruyu Sesli Dinle</button></div>`
-          : '');
+      : '';
 
     bodyHtml = `
       <div class="quiz-workspace ${hasPromptSvg ? 'has-visual' : 'options-only'}">

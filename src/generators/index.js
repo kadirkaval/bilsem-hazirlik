@@ -85,12 +85,12 @@ export const CATEGORIES = [
   },
   {
     id: 'auditory',
-    name: 'Sesli Hafıza & Dinleme',
+    name: 'Sesli Hikaye & Dinleme',
     shortName: 'Sesli',
     icon: '🎧',
     color: '#E11D48',
     bg: '#FFF1F2',
-    desc: 'Sesli yönergeleri dinle, sırayı ve tersten sayıları bul',
+    desc: 'Kısa hikayeyi dinle; isim, renk, araç ve şehir detaylarını hatırla',
     generator: generateAuditoryQuestion,
   },
 ];
@@ -119,7 +119,7 @@ export function getQuestionHint(q) {
     case 'odd':
       return 'Üç seçenek aynı kuralı paylaşıyor (aynı sayı, aynı iç-dış şekil kuralı veya döndürülmüş aynı şekil). Kuralı bozan tek seçeneği yakala!';
     case 'auditory':
-      return 'Tekrar Dinle butonuna basıp söylenenleri içinden tekrar et. İlk duyduğun şekil veya rakamla yanlış seçenekleri hemen eleyebilirsin!';
+      return 'Hikayeyi tekrar dinlerken çocuğun adını, gittiği şehri, bindiği aracı ve renkleri gözünde canlandırmaya çalış!';
     default:
       return 'Şekillerin rengine, sayısına ve yönüne dikkatlice bakarak kuralı bulmaya çalış.';
   }
