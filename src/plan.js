@@ -4,26 +4,26 @@
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-11-29',
+  updatedAt: '2026-11-30',
   defaultStudentName: 'Nadire',
-  coachNote: 'Benzeşim ve Örüntüde harikasın! Bugün acele etmeden Hafıza, Dikkat, Şifreleme ve yeni Sesli Dinleme sorularına odaklanıyoruz.',
+  coachNote: 'Şifrelemede 10/10 yaparak harika bir başarı gösterdin Nadire! 🎉 Bugün Görsel Hafıza ve Dikkat (Farklı Olanı Bul) konularını güçlendiriyoruz.',
   // Her kategorinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
-    memory: 3,
     odd: 3,
-    cipher: 3,
+    memory: 3,
     auditory: 2,
+    cipher: 1,
     matrix: 1,
     spatial: 1,
     sequence: 1,
     analogy: 1,
   },
-  // Öncelikli konularda önce temel oturtmak için 'kolay' seviye ile başlıyoruz
+  // Şifreleme 10/10 sonrası 'orta' seviyeye yükseldi! Hafıza ve Dikkat temel güçlendirme için 'kolay'
   categoryDifficulty: {
+    cipher: 'orta',
     memory: 'kolay',
-    cipher: 'kolay',
+    odd: 'kolay',
     auditory: 'kolay',
-    odd: 'orta',
     matrix: 'orta',
     spatial: 'orta',
     sequence: 'orta',

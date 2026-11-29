@@ -95,8 +95,13 @@ function generateCountOddOneOut(rng) {
   };
 }
 
-export function generateOddOneOutQuestion(rng) {
+export function generateOddOneOutQuestion(rng, difficulty = 'orta') {
   const r = rng();
+  if (difficulty === 'kolay') {
+    // Kolay seviyede önce iç-dış kuralı ve sayı dikkatiyle görsel tarama alışkanlığı kazandır
+    if (r < 0.5) return generateNestedMatchOddOneOut(rng);
+    return generateCountOddOneOut(rng);
+  }
   if (r < 0.42) return generateMirrorOddOneOut(rng);
   if (r < 0.74) return generateNestedMatchOddOneOut(rng);
   return generateCountOddOneOut(rng);
