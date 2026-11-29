@@ -10,6 +10,8 @@ import { generateCipherQuestion } from './cipher.js';
 import { generateSpatialQuestion } from './spatial.js';
 import { generateMemoryQuestion } from './memory.js';
 import { generateOddOneOutQuestion } from './oddOneOut.js';
+import { generateShadowPartQuestion } from './shadowPart.js';
+import { generateLogicQuestion } from './logic.js';
 import { generateAuditoryQuestion } from './auditory.js';
 
 export const CATEGORIES = [
@@ -81,20 +83,45 @@ export const CATEGORIES = [
     color: '#16A34A',
     bg: '#F0FDF4',
     desc: 'Döndürme, dikkat ve kural dışı şekli yakala',
+    stage: 1,
     generator: generateOddOneOutQuestion,
   },
   {
+    id: 'shadow',
+    name: 'Gölge & Parça-Bütün',
+    shortName: 'Gölge',
+    icon: '🖼️',
+    color: '#0F766E',
+    bg: '#F0FDFA',
+    desc: 'Şeklin gölgesini ve eksik desen parçasını bul',
+    stage: 1,
+    generator: generateShadowPartQuestion,
+  },
+  {
+    id: 'logic',
+    name: 'Sayı & Terazi Mantığı',
+    shortName: 'Mantık',
+    icon: '⚖️',
+    color: '#4F46E5',
+    bg: '#EEF2FF',
+    desc: '3. sınıf sayı örüntüleri ve denge terazisi',
+    stage: 1,
+    generator: generateLogicQuestion,
+  },
+  {
     id: 'auditory',
-    name: 'Sesli Hikaye & Dinleme',
+    name: 'Sesli Hikaye (2. Aşama)',
     shortName: 'Sesli',
     icon: '🎧',
     color: '#E11D48',
     bg: '#FFF1F2',
-    desc: 'Kısa hikayeyi dinle; isim, renk, araç ve şehir detaylarını hatırla',
+    desc: '2. aşama (bireysel değerlendirme) için dinleme egzersizi',
+    stage: 2,
     generator: generateAuditoryQuestion,
   },
 ];
 
+export const STAGE1_CATEGORIES = CATEGORIES.filter((c) => c.stage !== 2);
 export const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
 /**
@@ -118,6 +145,10 @@ export function getQuestionHint(q) {
       return 'Önce en iyi hatırladığın bir şeklin yerini ve rengini kontrol ederek yanlış tabloları ele!';
     case 'odd':
       return 'Üç seçenek aynı kuralı paylaşıyor (aynı sayı, aynı iç-dış şekil kuralı veya döndürülmüş aynı şekil). Kuralı bozan tek seçeneği yakala!';
+    case 'shadow':
+      return 'Gölge sorularında üstteki çıkıntının yönüne, yan kanada ve ayak sayısına tek tek bak! Parça-bütün sorularında desenin simetrisini takip et.';
+    case 'logic':
+      return 'Sayı örüntüsünde iki sayı arasındaki farkı bul. Terazi sorularında 1 şeklin kaç küçük şekle eşit olduğunu adım adım çarp!';
     case 'auditory':
       return 'Hikayeyi tekrar dinlerken çocuğun adını, gittiği şehri, bindiği aracı ve renkleri gözünde canlandırmaya çalış!';
     default:
@@ -133,9 +164,9 @@ export function generateDailyMission(dateStr, count = 15, difficulty = 'orta', a
   const rng = createRng(`bilsem-daily-${dateStr}-${difficulty}-${DAILY_PLAN.updatedAt}`);
   const questions = [];
 
-  // Build weighted category pool: coach plan overrides if >1, else uses diagnostic adaptive weight
+  // Build weighted category pool strictly from Stage 1 (Ön Değerlendirme) categories
   const weightedPool = [];
-  for (const cat of CATEGORIES) {
+  for (const cat of STAGE1_CATEGORIES) {
     const planW = DAILY_PLAN.categoryWeights?.[cat.id] ?? 1;
     const diagW = adaptiveWeights?.[cat.id] ?? 1;
     const w = Math.max(1, Math.round(planW > 1 ? planW : diagW));
@@ -155,7 +186,7 @@ export function generateDailyMission(dateStr, count = 15, difficulty = 'orta', a
 }
 
 /**
- * Generates a 21-question Diagnostic / Placement Test covering all 7 categories:
+ * Generates a Diagnostic / Placement Test covering all Stage 1 categories:
  * 3 questions per category (1 kolay, 1 orta, 1 zor).
  */
 export function generateDiagnosticTest(seed = Date.now()) {
@@ -163,7 +194,7 @@ export function generateDiagnosticTest(seed = Date.now()) {
   const levels = ['kolay', 'orta', 'zor'];
   const questions = [];
 
-  for (const cat of CATEGORIES) {
+  for (const cat of STAGE1_CATEGORIES) {
     for (const diff of levels) {
       const q = cat.generator(rng, diff);
       questions.push({
@@ -190,12 +221,12 @@ export function generateCategoryQuiz(categoryId, count = 10, difficulty = 'orta'
 }
 
 /**
- * Generates a timed mock exam simulating BİLSEM Ön Değerlendirme.
+ * Generates a timed mock exam simulating BİLSEM 1. Aşama Ön Değerlendirme.
  */
 export function generateMockExam(count = 20, difficulty = 'orta', seed = Date.now()) {
   const rng = createRng(`bilsem-exam-${seed}`);
   const questions = [];
-  const catOrder = shuffle(rng, CATEGORIES);
+  const catOrder = shuffle(rng, STAGE1_CATEGORIES);
   for (let i = 0; i < count; i++) {
     const cat = catOrder[i % catOrder.length];
     questions.push({ ...cat.generator(rng, difficulty), id: `exam-${i}` });

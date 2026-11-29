@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilsem-hazirlik-v10';
+const CACHE_NAME = 'bilsem-hazirlik-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,8 @@ const ASSETS = [
   './src/generators/spatial.js',
   './src/generators/memory.js',
   './src/generators/oddOneOut.js',
+  './src/generators/shadowPart.js',
+  './src/generators/logic.js',
   './src/generators/auditory.js',
 ];
 

@@ -446,9 +446,9 @@ function renderHome() {
         </article>
 
         <article class="hero-card hero-exam">
-          <div class="hero-tag">⏱️ Gerçek BİLSEM Provası</div>
+          <div class="hero-tag">⏱️ Gerçek 1. Aşama Provası</div>
           <h2>Süreli Mini Deneme</h2>
-          <p>Gerçek tablet sınavı gibi <strong>her soru için ${appState.settings.questionTimerSec || 45} saniye</strong> süre ve sesli yönergeler (20 soru · süre dolunca sıradaki soruya geçer).</p>
+          <p>Gerçek BİLSEM tablet sınavı gibi <strong>her soru ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz</strong> (20 soru · süre dolunca sıradaki soruya geçer, yanlış doğruyu götürmez).</p>
           <div class="hero-actions">
             <button class="btn btn-amber btn-lg" data-action="start-exam">📝 Denemeyi Başlat</button>
           </div>
@@ -484,12 +484,16 @@ function renderQuiz() {
   const isMemoryPreview = q.memoryPhase && !session.memoryRevealed[session.currentIdx];
   const progressPct = ((session.currentIdx + 1) / total) * 100;
 
+  const isStrictExam = session.mode === 'exam';
   const examNavHtml = isExam
     ? `
       <div class="exam-pills" role="navigation" aria-label="Soru numaraları">
         ${session.questions.map((_, i) => {
           const isCur = i === session.currentIdx;
           const isAns = session.answers[i] !== null;
+          if (isStrictExam) {
+            return `<span class="pill-num ${isCur ? 'current' : ''} ${isAns ? 'answered' : ''}" aria-current="${isCur ? 'step' : 'false'}">${i + 1}</span>`;
+          }
           return `<button class="pill-num ${isCur ? 'current' : ''} ${isAns ? 'answered' : ''}" data-action="jump-q" data-idx="${i}">${i + 1}</button>`;
         }).join('')}
       </div>
@@ -559,13 +563,22 @@ function renderQuiz() {
       : '';
 
     const examFooterHtml = isExam
-      ? `
-        <div class="exam-controls">
-          <button class="btn btn-secondary" data-action="prev-q" ${session.currentIdx === 0 ? 'disabled' : ''}>← Önceki</button>
-          <button class="btn btn-amber" data-action="finish-exam">🏁 Sınavı Bitir</button>
-          <button class="btn btn-primary" data-action="next-q" ${session.currentIdx === total - 1 ? 'disabled' : ''}>Sonraki →</button>
-        </div>
-      `
+      ? (isStrictExam
+          ? `
+            <div class="exam-controls">
+              <span class="muted" style="margin:0; align-self:center;">🔒 Gerçek BİLSEM sınavı gibi önceki soruya dönülmez · Boş bırakma!</span>
+              ${session.currentIdx === total - 1
+                ? `<button class="btn btn-amber btn-lg" data-action="finish-exam">🏁 Sınavı Bitir</button>`
+                : `<button class="btn btn-primary btn-lg" data-action="next-q">İleri →</button>`}
+            </div>
+          `
+          : `
+            <div class="exam-controls">
+              <button class="btn btn-secondary" data-action="prev-q" ${session.currentIdx === 0 ? 'disabled' : ''}>← Önceki</button>
+              <button class="btn btn-amber" data-action="finish-exam">🏁 Testi Bitir</button>
+              <button class="btn btn-primary" data-action="next-q" ${session.currentIdx === total - 1 ? 'disabled' : ''}>Sonraki →</button>
+            </div>
+          `)
       : '';
 
     const audioControlsHtml = q.audioPrompt

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import {
   CATEGORIES,
+  STAGE1_CATEGORIES,
   generateDailyMission,
   generateCategoryQuiz,
   generateMockExam,
@@ -46,21 +47,21 @@ const d2 = generateDailyMission('2026-11-28', 15, 'orta');
 assert.equal(d1.length, 15);
 assert.deepEqual(d1, d2, 'daily mission should be deterministic per date');
 
-// Verify mock exam
+// Verify mock exam (strictly Stage 1 categories)
 const exam = generateMockExam(20, 'orta', 999);
 assert.equal(exam.length, 20);
 const catsCovered = new Set(exam.map((q) => q.category));
-assert.equal(catsCovered.size, CATEGORIES.length, 'mock exam should cover all categories');
+assert.equal(catsCovered.size, STAGE1_CATEGORIES.length, 'mock exam should cover all Stage 1 categories');
 
-// Verify diagnostic placement test (3 per category across 3 difficulties)
+// Verify diagnostic placement test (3 per Stage 1 category across 3 difficulties)
 const diag = generateDiagnosticTest(777);
-assert.equal(diag.length, CATEGORIES.length * 3, 'diagnostic test should have 3 questions per category');
+assert.equal(diag.length, STAGE1_CATEGORIES.length * 3, 'diagnostic test should have 3 questions per Stage 1 category');
 const diagCounts = {};
 for (const q of diag) {
   diagCounts[q.category] = (diagCounts[q.category] || 0) + 1;
   assert.equal(q.options.length, 4);
 }
-for (const cat of CATEGORIES) {
+for (const cat of STAGE1_CATEGORIES) {
   assert.equal(diagCounts[cat.id], 3, `diagnostic must have 3 questions for ${cat.id}`);
 }
 

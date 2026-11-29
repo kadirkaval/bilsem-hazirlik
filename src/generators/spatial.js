@@ -211,8 +211,83 @@ function generateMirrorSymmetry(rng) {
   };
 }
 
+function generateTopDownView(rng) {
+  const theme = { top: '#93C5FD', left: '#3B82F6', right: '#1D4ED8' };
+  // Build an asymmetric 3x3 base footprint of 4-6 occupied cells
+  let grid;
+  let footprint;
+  let tries = 0;
+  do {
+    tries++;
+    grid = Array.from({ length: 3 }, () => [0, 0, 0]);
+    const count = randInt(rng, 4, 6);
+    let placed = 0;
+    while (placed < count) {
+      const x = randInt(rng, 0, 2);
+      const y = randInt(rng, 0, 2);
+      if (grid[x][y] === 0) {
+        grid[x][y] = randInt(rng, 1, 2);
+        placed++;
+      }
+    }
+    footprint = grid.map((row) => row.map((v) => (v > 0 ? '#3B82F6' : null)));
+  } while (gridKey(footprint) === gridKey(mirrorHorizontal(footprint)) && tries < 20);
+
+  const s = 26;
+  const dx = s * 0.866;
+  const dy = s * 0.5;
+  const originX = 140;
+  const originY = 104;
+  let cubesSvg = '';
+  for (let x = 0; x < 3; x++) {
+    for (let y = 0; y < 3; y++) {
+      for (let z = 0; z < grid[x][y]; z++) {
+        const cx = originX + (y - x) * dx;
+        const cy = originY + (x + y) * dy - z * s;
+        cubesSvg += drawIsometricCube(cx, cy, s, theme);
+      }
+    }
+  }
+  const frame = `<rect x="4" y="4" width="272" height="202" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.2" />${cubesSvg}`;
+
+  const makeFootOpt = (m) => ({
+    key: gridKey(m),
+    svg: wrapSvg(renderColorGrid(m, 26, 11, 11), 100, 100),
+  });
+
+  const rot90 = (m) => [0, 1, 2].map((r) => [0, 1, 2].map((c) => m[2 - c][r]));
+  const candidates = [
+    mirrorHorizontal(footprint),
+    mirrorVertical(footprint),
+    rot90(footprint),
+    rot90(rot90(footprint)),
+  ];
+  // Add guaranteed distinct 1-cell mutations so we always have 4 unique options
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const m = footprint.map((row) => [...row]);
+      m[r][c] = m[r][c] ? null : '#3B82F6';
+      candidates.push(m);
+    }
+  }
+
+  const correct = makeFootOpt(footprint);
+  const distractors = candidates.map(makeFootOpt);
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  return {
+    category: 'spatial',
+    prompt: 'Bu küp yapısına tam ÜSTTEN (kuşbakışı) bakıldığında hangi şekil görünür?',
+    promptSvg: wrapSvg(frame, 280, 210, 'cube-svg'),
+    options,
+    correctIndex,
+    explanation: 'Küp yapısına tam üstten baktığımızda küplerin yüksekliği değil, tabanda hangi karelerin dolu olduğu görünür.',
+  };
+}
+
 export function generateSpatialQuestion(rng, difficulty = 'orta') {
-  return rng() > 0.45
-    ? generateCubeCounting(rng, difficulty)
-    : generateMirrorSymmetry(rng);
+  const r = rng();
+  if (r < 0.42) return generateCubeCounting(rng, difficulty);
+  if (r < 0.72) return generateMirrorSymmetry(rng);
+  return generateTopDownView(rng);
 }
