@@ -33,6 +33,7 @@ function defaultState() {
       studentName: '',
       dailyCount: 15,
       autoRamp: true,
+      instantFeedback: false,
       difficulty: 'orta',
       soundEnabled: true,
       autoSpeak: true,

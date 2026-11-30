@@ -498,13 +498,13 @@ function renderQuiz() {
   const cat = CATEGORY_MAP[q.category];
   const total = session.questions.length;
   const answered = session.answers[session.currentIdx];
-  const isExam = session.mode === 'exam' || session.mode === 'diagnostic';
-  const showFeedback = !isExam && answered !== null;
+  const isStrictExam = session.mode === 'exam';
+  const isDeferred = isStrictExam || session.mode === 'diagnostic' || !appState.settings.instantFeedback;
+  const showFeedback = !isDeferred && answered !== null;
   const isMemoryPreview = q.memoryPhase && !session.memoryRevealed[session.currentIdx];
   const progressPct = ((session.currentIdx + 1) / total) * 100;
 
-  const isStrictExam = session.mode === 'exam';
-  const examNavHtml = isExam
+  const examNavHtml = isDeferred
     ? `
       <div class="exam-pills" role="navigation" aria-label="Soru numaraları">
         ${session.questions.map((_, i) => {
@@ -542,7 +542,7 @@ function renderQuiz() {
         if (idx === q.correctIndex) stateClass = 'opt-correct';
         else if (idx === answered) stateClass = 'opt-wrong';
         else stateClass = 'opt-dim';
-      } else if (isExam && answered === idx) {
+      } else if (isDeferred && answered === idx) {
         stateClass = 'opt-selected';
       }
       return `
@@ -553,7 +553,8 @@ function renderQuiz() {
       `;
     }).join('');
 
-    const hintHtml = !isExam && !showFeedback
+    const isPracticeMode = session.mode === 'daily' || session.mode === 'category';
+    const hintHtml = isPracticeMode && !showFeedback
       ? `<div class="hint-area">
           ${session.hintsShown[session.currentIdx]
             ? `<div class="hint-box">💡 <strong>İpucu:</strong> ${escapeHtml(getQuestionHint(q))}</div>`
@@ -581,7 +582,7 @@ function renderQuiz() {
       `
       : '';
 
-    const examFooterHtml = isExam
+    const examFooterHtml = isDeferred
       ? (isStrictExam
           ? `
             <div class="exam-controls">
@@ -595,7 +596,9 @@ function renderQuiz() {
             <div class="exam-controls">
               <button class="btn btn-secondary" data-action="prev-q" ${session.currentIdx === 0 ? 'disabled' : ''}>← Önceki</button>
               <button class="btn btn-amber" data-action="finish-exam">🏁 Testi Bitir</button>
-              <button class="btn btn-primary" data-action="next-q" ${session.currentIdx === total - 1 ? 'disabled' : ''}>Sonraki →</button>
+              ${session.currentIdx === total - 1
+                ? `<button class="btn btn-primary" data-action="finish-exam">Sonuçları Gör →</button>`
+                : `<button class="btn btn-primary" data-action="next-q">Sonraki →</button>`}
             </div>
           `)
       : '';
@@ -603,7 +606,7 @@ function renderQuiz() {
     const audioControlsHtml = q.audioPrompt
       ? `<div class="audio-controls">
           <button class="btn btn-audio btn-lg" data-action="speak-q">🔊 Hikayeyi Dinle / Tekrar Dinle</button>
-          ${!isExam
+          ${isPracticeMode
             ? `<button class="btn btn-ghost btn-sm" data-action="toggle-transcript">${session.audioTranscriptShown[session.currentIdx] ? '🙈 Metni Gizle' : '📝 Hikayeyi Göster'}</button>`
             : ''}
         </div>
@@ -949,6 +952,10 @@ function renderParent() {
             <span>Soru sayısını 2 günde bir +5 otomatik artır (70 soruya kadar)</span>
           </label>
           <label class="field-check">
+            <input type="checkbox" id="set-instant" ${appState.settings.instantFeedback ? 'checked' : ''} />
+            <span>Soruyu işaretleyince cevabı anında göster (kapalı = sınav sonunda göster)</span>
+          </label>
+          <label class="field-check">
             <input type="checkbox" id="set-sound" ${appState.settings.soundEnabled ? 'checked' : ''} />
             <span>Ses efektleri açık</span>
           </label>
@@ -1064,7 +1071,7 @@ root.addEventListener('click', (e) => {
     if (!session) return;
     const idx = Number(btn.dataset.idx);
     const q = session.questions[session.currentIdx];
-    const isDeferred = session.mode === 'exam' || session.mode === 'diagnostic';
+    const isDeferred = session.mode === 'exam' || session.mode === 'diagnostic' || !appState.settings.instantFeedback;
     if (!isDeferred && session.answers[session.currentIdx] !== null) return;
     session.answers[session.currentIdx] = idx;
     if (!isDeferred) {
@@ -1127,6 +1134,7 @@ root.addEventListener('click', (e) => {
     appState.settings.studentName = document.getElementById('set-name').value.trim();
     appState.settings.dailyCount = Number(document.getElementById('set-count').value);
     appState.settings.autoRamp = document.getElementById('set-autoramp').checked;
+    appState.settings.instantFeedback = document.getElementById('set-instant').checked;
     appState.settings.difficulty = document.getElementById('set-diff').value;
     appState.settings.questionTimerSec = Number(document.getElementById('set-qtimer').value);
     appState.settings.soundEnabled = document.getElementById('set-sound').checked;
