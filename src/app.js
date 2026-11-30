@@ -26,7 +26,7 @@ import {
 } from './storage.js';
 import { playCorrect, playWrong, playComplete } from './sound.js';
 import { speakTurkish, stopSpeaking, isSpeechSupported } from './speech.js';
-import { DAILY_PLAN } from './plan.js';
+import { DAILY_PLAN, getTargetQuestionCount } from './plan.js';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -77,9 +77,21 @@ function formatClock(totalSec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function getEffectiveDailyCount() {
+  if (appState.settings.autoRamp !== false) {
+    return getTargetQuestionCount(getTodayKey());
+  }
+  return appState.settings.dailyCount || 15;
+}
+
+function getEffectiveExamCount() {
+  return Math.max(20, getEffectiveDailyCount());
+}
+
 function startSession(mode, opts = {}) {
   clearTimers();
-  const { dailyCount, difficulty } = appState.settings;
+  const dailyCount = getEffectiveDailyCount();
+  const { difficulty } = appState.settings;
   let questions = [];
   let title = '';
   let timeLimitSec = null;
@@ -101,7 +113,7 @@ function startSession(mode, opts = {}) {
     questions = generateCategoryQuiz(cat.id, 10, catDiff, Date.now());
     title = cat.name;
   } else if (mode === 'exam') {
-    const count = opts.count || 20;
+    const count = opts.count || getEffectiveExamCount();
     questions = generateMockExam(count, difficulty, Date.now());
     title = 'Süreli BİLSEM Denemesi';
     timeLimitSec = appState.settings.questionTimerSec || 45; // per-question timer
@@ -278,6 +290,8 @@ function renderHome() {
     return rec ? `${rec.score}/${rec.total}` : '';
   };
 
+  const effectiveDaily = getEffectiveDailyCount();
+  const effectiveExam = getEffectiveExamCount();
   const todayTasks = todaySched?.tasks || [];
   const allTodayDone = todayTasks.length > 0 && todayTasks.every(isTaskDone);
 
@@ -315,12 +329,17 @@ function renderHome() {
               : t.type === 'exam'
                 ? 'data-action="start-exam"'
                 : `data-action="start-cat" data-cat="${t.categoryId}"`;
+            const liveDetail = t.type === 'daily'
+              ? `${effectiveDaily} soru · 1. aşama karma`
+              : t.type === 'exam'
+                ? `${effectiveExam} soru · soru başı ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz`
+                : t.detail;
             return `
               <div class="routine-step ${done ? 'step-done' : ''}">
                 <div class="step-num">${done ? '✅' : idx + 1}</div>
                 <div class="step-info">
                   <strong>${t.icon} ${escapeHtml(t.label)}</strong>
-                  <span>${done ? `Tamamlandı (${score} doğru)` : escapeHtml(t.detail)}</span>
+                  <span>${done ? `Tamamlandı (${score} doğru)` : escapeHtml(liveDetail)}</span>
                 </div>
                 <button class="btn ${done ? 'btn-ghost btn-sm' : 'btn-primary'}" ${actionAttr}>
                   ${done ? '🔄 Tekrarla' : 'Başlat →'}
@@ -431,7 +450,7 @@ function renderHome() {
           <p>
             ${todayRecord?.completed
               ? `Bugünkü zorunlu testte <strong>${todayRecord.score}/${todayRecord.total}</strong> doğru yaptın. İstersen ekstra bir set daha çözebilirsin!`
-              : `Seviyene göre hazırlanmış <strong>${appState.settings.dailyCount} soruluk</strong> günlük zorunlu test seni bekliyor.`}
+              : `Seviyene göre hazırlanmış <strong>${effectiveDaily} soruluk</strong> günlük zorunlu test seni bekliyor.${appState.settings.autoRamp !== false ? ' <em>(2 günde bir +5 soru artarak 70 soruya ulaşır)</em>' : ''}`}
           </p>
           ${focusBadges}
           ${DAILY_PLAN.coachNote ? `<p class="coach-note">🎯 ${escapeHtml(DAILY_PLAN.coachNote)}</p>` : ''}
@@ -448,7 +467,7 @@ function renderHome() {
         <article class="hero-card hero-exam">
           <div class="hero-tag">⏱️ Gerçek 1. Aşama Provası</div>
           <h2>Süreli Mini Deneme</h2>
-          <p>Gerçek BİLSEM tablet sınavı gibi <strong>her soru ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz</strong> (20 soru · süre dolunca sıradaki soruya geçer, yanlış doğruyu götürmez).</p>
+          <p>Gerçek BİLSEM tablet sınavı gibi <strong>her soru ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz</strong> (${effectiveExam} soru · süre dolunca sıradaki soruya geçer, yanlış doğruyu götürmez).</p>
           <div class="hero-actions">
             <button class="btn btn-amber btn-lg" data-action="start-exam">📝 Denemeyi Başlat</button>
           </div>
@@ -926,6 +945,10 @@ function renderParent() {
             </select>
           </label>
           <label class="field-check">
+            <input type="checkbox" id="set-autoramp" ${appState.settings.autoRamp !== false ? 'checked' : ''} />
+            <span>Soru sayısını 2 günde bir +5 otomatik artır (70 soruya kadar)</span>
+          </label>
+          <label class="field-check">
             <input type="checkbox" id="set-sound" ${appState.settings.soundEnabled ? 'checked' : ''} />
             <span>Ses efektleri açık</span>
           </label>
@@ -1013,7 +1036,7 @@ root.addEventListener('click', (e) => {
   if (action === 'start-diagnostic') startSession('diagnostic');
   else if (action === 'start-daily') startSession('daily');
   else if (action === 'start-bonus') startSession('daily', { bonus: true });
-  else if (action === 'start-exam') startSession('exam', { count: 20 });
+  else if (action === 'start-exam') startSession('exam');
   else if (action === 'start-cat') startSession('category', { categoryId: btn.dataset.cat });
   else if (action === 'open-parent') { clearTimers(); view = 'parent'; render(); }
   else if (action === 'go-home') { clearTimers(); session = null; view = 'home'; render(); }
@@ -1097,12 +1120,13 @@ root.addEventListener('click', (e) => {
   else if (action === 'retry-mode') {
     if (!lastResult) { view = 'home'; render(); return; }
     if (lastResult.mode === 'category') startSession('category', { categoryId: lastResult.categoryId });
-    else if (lastResult.mode === 'exam') startSession('exam', { count: 20 });
+    else if (lastResult.mode === 'exam') startSession('exam');
     else startSession('daily', { bonus: true });
   }
   else if (action === 'save-settings') {
     appState.settings.studentName = document.getElementById('set-name').value.trim();
     appState.settings.dailyCount = Number(document.getElementById('set-count').value);
+    appState.settings.autoRamp = document.getElementById('set-autoramp').checked;
     appState.settings.difficulty = document.getElementById('set-diff').value;
     appState.settings.questionTimerSec = Number(document.getElementById('set-qtimer').value);
     appState.settings.soundEnabled = document.getElementById('set-sound').checked;

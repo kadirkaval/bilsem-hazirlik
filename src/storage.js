@@ -32,6 +32,7 @@ function defaultState() {
     settings: {
       studentName: '',
       dailyCount: 15,
+      autoRamp: true,
       difficulty: 'orta',
       soundEnabled: true,
       autoSpeak: true,

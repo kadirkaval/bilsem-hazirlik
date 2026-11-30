@@ -7,7 +7,15 @@
 export const DAILY_PLAN = {
   updatedAt: '2026-12-01',
   defaultStudentName: 'Nadire',
-  coachNote: 'Harikasın Nadire! Zorunlu testte %80, Görsel Hafızada 8/10 yaptın! 🎉 Hafıza artık ORTA seviyeye yükseldi; bugün Dikkat ve Sayı-Terazi Mantığını güçlendiriyoruz.',
+  ramp: {
+    enabled: true,
+    startDate: '2026-12-01',
+    startCount: 20,
+    stepEveryDays: 2,
+    stepAmount: 5,
+    maxCount: 70,
+  },
+  coachNote: 'Harikasın Nadire! Zorunlu testte %80, Görsel Hafızada 8/10 yaptın! 🎉 Hafıza artık ORTA seviyeye yükseldi; bugün 20 soruluk yeni hedefle Dikkat ve Sayı-Terazi Mantığını güçlendiriyoruz.',
   // Her 1. Aşama kategorisinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
     odd: 3,
@@ -79,8 +87,22 @@ export const DAILY_PLAN = {
     6: {
       dayName: 'Cumartesi',
       tasks: [
-        { type: 'exam', label: 'Süreli Mini Deneme (Gerçek Sınav Provası)', detail: '20 soru · soru başı 45 sn · geri dönüşsüz', icon: '⏱️' },
+        { type: 'exam', label: 'Süreli Mini Deneme (Gerçek Sınav Provası)', detail: 'soru başı 45 sn · geri dönüşsüz', icon: '⏱️' },
       ],
     },
   },
 };
+
+/**
+ * Computes today's progressive question count (+5 every 2 days up to 70 by Dec 21).
+ */
+export function getTargetQuestionCount(dateStr) {
+  const r = DAILY_PLAN.ramp;
+  if (!r?.enabled) return 15;
+  const start = new Date(`${r.startDate}T00:00:00`);
+  const cur = new Date(`${dateStr}T00:00:00`);
+  const diffDays = Math.floor((cur - start) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return 15;
+  const steps = Math.floor(diffDays / r.stepEveryDays);
+  return Math.min(r.maxCount, r.startCount + steps * r.stepAmount);
+}
