@@ -5,28 +5,28 @@
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-11-30',
+  updatedAt: '2026-12-01',
   defaultStudentName: 'Nadire',
-  coachNote: 'Şifrelemede 10/10 yaparak harika bir başarı gösterdin Nadire! 🎉 Bugün Görsel Hafıza ve Dikkat (Farklı Olanı Bul) konularını güçlendiriyoruz.',
+  coachNote: 'Harikasın Nadire! Zorunlu testte %80, Görsel Hafızada 8/10 yaptın! 🎉 Hafıza artık ORTA seviyeye yükseldi; bugün Dikkat ve Sayı-Terazi Mantığını güçlendiriyoruz.',
   // Her 1. Aşama kategorisinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
     odd: 3,
-    memory: 3,
-    shadow: 2,
-    logic: 2,
-    cipher: 1,
+    logic: 3,
+    memory: 2,
+    cipher: 2,
+    shadow: 1,
     matrix: 1,
     spatial: 1,
     sequence: 1,
     analogy: 1,
   },
-  // Şifreleme 10/10 sonrası 'orta' seviyeye yükseldi! Hafıza ve Dikkat temel güçlendirme için 'kolay'
+  // Görsel Hafıza 8/10 sonrası 'orta' seviyeye yükseldi! Dikkat ve Mantık temel güçlendirme için 'kolay'
   categoryDifficulty: {
     cipher: 'orta',
-    memory: 'kolay',
+    memory: 'orta',
     odd: 'kolay',
-    shadow: 'orta',
     logic: 'kolay',
+    shadow: 'orta',
     matrix: 'orta',
     spatial: 'orta',
     sequence: 'orta',
