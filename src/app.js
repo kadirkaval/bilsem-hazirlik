@@ -4,7 +4,6 @@
 import {
   CATEGORIES,
   CATEGORY_MAP,
-  getQuestionHint,
   generateDailyMission,
   generateCategoryQuiz,
   generateMockExam,
@@ -16,7 +15,6 @@ import {
   resetState,
   saveStuckQuestion,
   removeStuckQuestion,
-  incrementHintUsed,
   recordSessionResult,
   computeStreak,
   getTodayKey,
@@ -554,14 +552,6 @@ function renderQuiz() {
     }).join('');
 
     const isPracticeMode = session.mode === 'daily' || session.mode === 'category';
-    const hintHtml = isPracticeMode && !showFeedback
-      ? `<div class="hint-area">
-          ${session.hintsShown[session.currentIdx]
-            ? `<div class="hint-box">💡 <strong>İpucu:</strong> ${escapeHtml(getQuestionHint(q))}</div>`
-            : `<button class="btn btn-ghost btn-sm" data-action="show-hint">💡 İpucu Al</button>`}
-        </div>`
-      : '';
-
     const isSavedStuck = session.savedStuck[session.currentIdx];
     const feedbackHtml = showFeedback
       ? `
@@ -619,7 +609,6 @@ function renderQuiz() {
           <p class="prompt-text">${escapeHtml(q.prompt)}</p>
           ${audioControlsHtml}
           ${hasPromptSvg ? `<div class="prompt-visual">${q.promptSvg}</div>` : ''}
-          ${hintHtml}
         </div>
         <div class="options-panel">
           <div class="options-grid">
@@ -1005,7 +994,7 @@ function buildParentReport() {
     const missedList = Object.entries(missedCats).map(([k, v]) => `${k}: ${v}`).join(', ');
     if (missedList) lines.push(`Son Setteki Yanlışlar: ${missedList}`);
   }
-  lines.push(`Kullanılan İpucu: ${appState.hintsUsed || 0} | Birlikte İncelenecek (Anlamadım) Soru: ${(appState.stuckQuestions || []).length}`);
+  lines.push(`Birlikte İncelenecek (Anlamadım) Soru: ${(appState.stuckQuestions || []).length}`);
   if ((appState.stuckQuestions || []).length > 0) {
     const stuckCats = {};
     appState.stuckQuestions.forEach((sq) => {
@@ -1150,14 +1139,6 @@ root.addEventListener('click', (e) => {
     if (!session) return;
     session.audioTranscriptShown[session.currentIdx] = !session.audioTranscriptShown[session.currentIdx];
     render();
-  }
-  else if (action === 'show-hint') {
-    if (!session) return;
-    if (!session.hintsShown[session.currentIdx]) {
-      session.hintsShown[session.currentIdx] = true;
-      appState = incrementHintUsed(appState);
-      render();
-    }
   }
   else if (action === 'save-stuck-quiz') {
     if (!session) return;
