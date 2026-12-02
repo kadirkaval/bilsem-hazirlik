@@ -2,13 +2,13 @@
  * Günlük Koçluk Planı, Ağırlık Ayarları ve Haftalık Görev Sırası (Nadire için — 1. Aşama Odaklı)
  * 2026-11-29: Şifreleme 10/10 sonrası 'orta' seviyeye yükseldi.
  * 2026-12-01: Görsel Hafıza 8/10 sonrası 'orta' seviyeye yükseldi.
- * 2026-12-02: İlk 20 soruluk görevde %75 (15/20) ve Dikkat'te %77 (17/22) sonrası Dikkat 'orta' seviyeye yükseldi.
- *             İpuçları kaldırıldı; odak Sayı & Terazi Mantığı (%50), Görsel Hafıza (%60) ve Görsel Benzeşim (%67).
+ * 2026-12-02: Sayı & Terazi Mantığı 4/4 (%70), Dikkat 3/3 (%80), Matris 2/2 (%90), Gölge %100!
+ * 2026-12-03: 25 soruluk yeni hedef + ipuçsuz gerçek sınav modu. Odak: Görsel Hafıza (%55), Görsel Benzeşim (%57) ve Şekil Örüntüsü (%67).
  * 21 Aralık Ön Değerlendirme'ye kadar %100 1. Aşama görsel & mantık konularına odaklanıyoruz (Sesli Hikaye hariç).
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-12-02',
+  updatedAt: '2026-12-03',
   defaultStudentName: 'Nadire',
   ramp: {
     enabled: true,
@@ -18,23 +18,23 @@ export const DAILY_PLAN = {
     stepAmount: 5,
     maxCount: 70,
   },
-  coachNote: 'Süpersin Nadire! 20 soruluk görevde %75 yaptın, Dikkat %77 ile ORTA seviyeye çıktı, Gölge %100! 🌟 Artık ipuçsuz, gerçek sınav gibi çözüyoruz; bugünün odağı Sayı-Terazi Mantığı ve Görsel Hafıza.',
+  coachNote: 'Muhteşemsin Nadire! 4 gün seri ve 246 yıldız! 🌟 Dün Sayı-Terazi 4/4, Dikkat 3/3 (%80), Matris %90 oldu! Bugün 25 soruluk ipuçsuz görevle Görsel Hafıza ve Görsel Benzeşimi güçlendiriyoruz.',
   // Her 1. Aşama kategorisinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
-    logic: 3,
     memory: 3,
-    analogy: 2,
-    odd: 2,
+    analogy: 3,
+    sequence: 2,
+    logic: 2,
     cipher: 2,
-    shadow: 1,
-    matrix: 1,
+    odd: 1,
     spatial: 1,
-    sequence: 1,
+    matrix: 1,
+    shadow: 1,
   },
-  // Dikkat (odd) %77 sonrası 'orta' seviyeye yükseldi! Sayı & Terazi Mantığı (%50) temel güçlendirme için 'kolay'
+  // Dikkat %80 ile 'orta'da sağlam! Hafıza (0/2 sonrası) ve Mantık (ipuçsuz ilk gün doğrulaması için) 'kolay'
   categoryDifficulty: {
     cipher: 'orta',
-    memory: 'orta',
+    memory: 'kolay',
     odd: 'orta',
     logic: 'kolay',
     shadow: 'orta',
@@ -83,8 +83,8 @@ export const DAILY_PLAN = {
     5: {
       dayName: 'Cuma',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '15 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'spatial', label: 'Küp, Kuşbakışı & Simetri', detail: '10 soru · günün odağı', icon: '🧊' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '25 soru · 1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'analogy', label: 'Görsel Benzeşim', detail: '10 soru · günün odağı', icon: '🔗' },
       ],
     },
     6: {
