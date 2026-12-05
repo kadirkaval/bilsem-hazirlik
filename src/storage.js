@@ -37,7 +37,7 @@ function defaultState() {
       difficulty: 'orta',
       soundEnabled: true,
       autoSpeak: true,
-      questionTimerSec: 45,
+      questionTimerSec: 60,
     },
     stars: 0,
     hintsUsed: 0,

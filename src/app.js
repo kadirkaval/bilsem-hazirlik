@@ -29,6 +29,11 @@ import { DAILY_PLAN, getTargetQuestionCount } from './plan.js';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
 let appState = loadState();
+if (DAILY_PLAN.defaultQuestionTimerSec && appState.lastAppliedPlan !== DAILY_PLAN.updatedAt) {
+  appState.settings.questionTimerSec = DAILY_PLAN.defaultQuestionTimerSec;
+  appState.lastAppliedPlan = DAILY_PLAN.updatedAt;
+  saveState(appState);
+}
 let view = 'home'; // 'home' | 'quiz' | 'results' | 'parent'
 let session = null;
 let lastResult = null;
@@ -114,7 +119,7 @@ function startSession(mode, opts = {}) {
     const count = opts.count || getEffectiveExamCount();
     questions = generateMockExam(count, difficulty, Date.now());
     title = 'Süreli BİLSEM Denemesi';
-    timeLimitSec = appState.settings.questionTimerSec || 45; // per-question timer
+    timeLimitSec = appState.settings.questionTimerSec || 60; // per-question timer
   }
 
   session = {
@@ -330,7 +335,7 @@ function renderHome() {
             const liveDetail = t.type === 'daily'
               ? `${effectiveDaily} soru · 1. aşama karma`
               : t.type === 'exam'
-                ? `${effectiveExam} soru · soru başı ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz`
+                ? `${effectiveExam} soru · soru başı ${appState.settings.questionTimerSec || 60} sn · geri dönüşsüz`
                 : t.detail;
             return `
               <div class="routine-step ${done ? 'step-done' : ''}">
@@ -465,7 +470,7 @@ function renderHome() {
         <article class="hero-card hero-exam">
           <div class="hero-tag">⏱️ Gerçek 1. Aşama Provası</div>
           <h2>Süreli Mini Deneme</h2>
-          <p>Gerçek BİLSEM tablet sınavı gibi <strong>her soru ${appState.settings.questionTimerSec || 45} sn · geri dönüşsüz</strong> (${effectiveExam} soru · süre dolunca sıradaki soruya geçer, yanlış doğruyu götürmez).</p>
+          <p>Gerçek BİLSEM tablet sınavı gibi <strong>her soru ${appState.settings.questionTimerSec || 60} sn · geri dönüşsüz</strong> (${effectiveExam} soru · süre dolunca sıradaki soruya geçer, yanlış doğruyu götürmez).</p>
           <div class="hero-actions">
             <button class="btn btn-amber btn-lg" data-action="start-exam">📝 Denemeyi Başlat</button>
           </div>
@@ -931,9 +936,9 @@ function renderParent() {
           <label class="field">
             <span>Denemede Soru Başına Süre</span>
             <select id="set-qtimer">
-              <option value="30" ${(appState.settings.questionTimerSec || 45) === 30 ? 'selected' : ''}>30 Saniye (Hızlı Tempo)</option>
-              <option value="45" ${(appState.settings.questionTimerSec || 45) === 45 ? 'selected' : ''}>45 Saniye (BİLSEM Standart)</option>
-              <option value="60" ${(appState.settings.questionTimerSec || 45) === 60 ? 'selected' : ''}>60 Saniye (Rahat Tempo)</option>
+              <option value="30" ${(appState.settings.questionTimerSec || 60) === 30 ? 'selected' : ''}>30 Saniye (Hızlı Tempo)</option>
+              <option value="45" ${(appState.settings.questionTimerSec || 60) === 45 ? 'selected' : ''}>45 Saniye (BİLSEM Standart)</option>
+              <option value="60" ${(appState.settings.questionTimerSec || 60) === 60 ? 'selected' : ''}>60 Saniye (Rahat Tempo)</option>
             </select>
           </label>
           <label class="field-check">
@@ -980,6 +985,18 @@ function buildParentReport() {
   }
   if (todayRec?.completed) {
     lines.push(`Bugünün Görevi: ${todayRec.score}/${todayRec.total} doğru (${Math.round((todayRec.score / todayRec.total) * 100)}%) — Süre: ${todayRec.durationSec} sn`);
+  }
+  const todayExams = (appState.examHistory || []).filter((ex) => ex.date === today);
+  if (todayExams.length > 0) {
+    todayExams.forEach((ex, i) => {
+      const ep = Math.round((ex.score / ex.total) * 100);
+      const label = todayExams.length > 1 ? `Bugünün Süreli Mini Denemesi #${todayExams.length - i}` : 'Bugünün Süreli Mini Denemesi';
+      lines.push(`${label}: ${ex.score}/${ex.total} doğru (%${ep}) — Süre: ${ex.durationSec} sn`);
+    });
+  } else if ((appState.examHistory || []).length > 0) {
+    const latestEx = appState.examHistory[0];
+    const ep = Math.round((latestEx.score / latestEx.total) * 100);
+    lines.push(`Son Süreli Mini Deneme (${latestEx.date}): ${latestEx.score}/${latestEx.total} (%${ep}) — Süre: ${latestEx.durationSec} sn`);
   }
   if (lastResult) {
     const lp = Math.round((lastResult.correctCount / lastResult.total) * 100);

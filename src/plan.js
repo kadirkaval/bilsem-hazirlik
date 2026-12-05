@@ -4,12 +4,14 @@
  * 2026-12-01: Görsel Hafıza 8/10 sonrası 'orta' seviyeye yükseldi.
  * 2026-12-02: Sayı & Terazi Mantığı 4/4 (%70), Dikkat 3/3 (%80), Matris 2/2 (%90), Gölge %100!
  * 2026-12-03: 25 soruluk yeni hedef + ipuçsuz gerçek sınav modu. Odak: Görsel Hafıza (%55), Görsel Benzeşim (%57) ve Şekil Örüntüsü (%67).
+ * 2026-12-05: Bugünkü görevde 25/30 (%83) harika sıçrama! Benzeşim %81'e, Matris %94'e çıktı. Bu hafta süreli denemeler telaş azaltmak için soru başı 60 sn; odak: Görsel Hafıza (%63), Şekil Örüntüsü (%67) ve Dikkat (3 yanlış).
  * 21 Aralık Ön Değerlendirme'ye kadar %100 1. Aşama görsel & mantık konularına odaklanıyoruz (Sesli Hikaye hariç).
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-12-03',
+  updatedAt: '2026-12-05',
   defaultStudentName: 'Nadire',
+  defaultQuestionTimerSec: 60,
   ramp: {
     enabled: true,
     startDate: '2026-12-01',
@@ -18,15 +20,15 @@ export const DAILY_PLAN = {
     stepAmount: 5,
     maxCount: 70,
   },
-  coachNote: 'Muhteşemsin Nadire! 4 gün seri ve 246 yıldız! 🌟 Dün Sayı-Terazi 4/4, Dikkat 3/3 (%80), Matris %90 oldu! Bugün 25 soruluk ipuçsuz görevle Görsel Hafıza ve Görsel Benzeşimi güçlendiriyoruz.',
+  coachNote: 'Harikasın Nadire! Bugünkü testte 25/30 (%83) yaptın, Görsel Benzeşim %81 ve Matris %94 oldu! 🌟 Bu hafta süreli denemelerde süre soru başı 60 sn — acele etmeden, rahat rahat Görsel Hafıza, Örüntü ve Dikkat güçlendiriyoruz.',
   // Her 1. Aşama kategorisinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
     memory: 3,
-    analogy: 3,
-    sequence: 2,
-    logic: 2,
+    sequence: 3,
+    odd: 2,
     cipher: 2,
-    odd: 1,
+    logic: 2,
+    analogy: 1,
     spatial: 1,
     matrix: 1,
     shadow: 1,
@@ -90,7 +92,7 @@ export const DAILY_PLAN = {
     6: {
       dayName: 'Cumartesi',
       tasks: [
-        { type: 'exam', label: 'Süreli Mini Deneme (Gerçek Sınav Provası)', detail: 'soru başı 45 sn · geri dönüşsüz', icon: '⏱️' },
+        { type: 'exam', label: 'Süreli Mini Deneme (Gerçek Sınav Provası)', detail: 'soru başı 60 sn · geri dönüşsüz', icon: '⏱️' },
       ],
     },
   },
