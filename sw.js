@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bilsem-hazirlik-v18';
+const CACHE_NAME = 'bilsem-hazirlik-v19';
 const ASSETS = [
   './',
   './index.html',

@@ -700,26 +700,53 @@ function renderResults() {
             const cat = CATEGORY_MAP[q.category];
             const pickedText = picked === null ? 'Boş bırakıldı' : `${OPTION_LETTERS[picked]} seçeneği`;
             const alreadySaved = (appState.stuckQuestions || []).some((s) => s.id === q.id);
+            const allOptionsHtml = q.options.map((opt, optIdx) => {
+              const isCorrect = optIdx === q.correctIndex;
+              const isPicked = optIdx === picked;
+              const cls = isCorrect ? 'mopt-correct' : isPicked ? 'mopt-wrong' : 'mopt-neutral';
+              const tag = isCorrect
+                ? '<span class="mopt-tag mopt-tag-ok">✅ Doğru Cevap</span>'
+                : isPicked
+                  ? '<span class="mopt-tag mopt-tag-bad">❌ Senin Cevabın</span>'
+                  : '';
+              return `
+                <div class="mistake-opt-card ${cls}">
+                  <div class="mopt-top">
+                    <span class="mopt-letter">${OPTION_LETTERS[optIdx]}</span>
+                    ${tag}
+                  </div>
+                  <div class="mopt-svg">${opt.svg}</div>
+                </div>
+              `;
+            }).join('');
             return `
               <article class="mistake-card">
                 <div class="mistake-head">
                   <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} Soru ${idx + 1} · ${cat.shortName}</span>
                   <div class="fb-actions">
-                    <span class="mistake-badge">Senin cevabın: ${pickedText} · Doğru: <strong>${OPTION_LETTERS[q.correctIndex]}</strong></span>
+                    <span class="mistake-badge">Senin cevabın: <strong>${pickedText}</strong> · Doğru: <strong>${OPTION_LETTERS[q.correctIndex]}</strong></span>
                     <button class="btn btn-ghost btn-sm" data-action="save-stuck-result" data-qidx="${idx}" ${alreadySaved ? 'disabled' : ''}>
                       ${alreadySaved ? '✅ Kaydedildi' : '📌 Veliyle Bak'}
                     </button>
                   </div>
                 </div>
                 <p class="mistake-prompt">${escapeHtml(q.prompt)}</p>
-                <div class="mistake-visuals">
-                  ${q.promptSvg ? `<div class="mistake-q-svg">${q.promptSvg}</div>` : (q.memoryPhase ? `<div class="mistake-q-svg">${q.memoryPhase.previewSvg}</div>` : '')}
-                  <div class="mistake-ans-box">
-                    <span class="ans-label">Doğru Cevap (${OPTION_LETTERS[q.correctIndex]})</span>
-                    ${q.options[q.correctIndex].svg}
+                ${q.audioStory ? `<div class="mistake-story">📖 ${escapeHtml(q.audioStory)}</div>` : ''}
+                ${q.memoryPhase?.previewSvg ? `
+                  <div class="mistake-question-stage">
+                    <span class="mistake-stage-label">👀 Gösterilen Hafıza Görseli</span>
+                    <div class="mistake-q-svg">${q.memoryPhase.previewSvg}</div>
                   </div>
+                ` : ''}
+                ${q.promptSvg ? `
+                  <div class="mistake-question-stage">
+                    <div class="mistake-q-svg">${q.promptSvg}</div>
+                  </div>
+                ` : ''}
+                <div class="mistake-options-grid">${allOptionsHtml}</div>
+                <div class="mistake-exp">
+                  <strong>💡 Çözüm Açıklaması:</strong> ${escapeHtml(q.explanation)}
                 </div>
-                <p class="mistake-exp">💡 ${escapeHtml(q.explanation)}</p>
               </article>
             `;
           }).join('')}
@@ -861,6 +888,32 @@ function renderParent() {
           : `<div class="mistakes-list">
               ${appState.stuckQuestions.map((sq) => {
                 const cat = CATEGORY_MAP[sq.category] || CATEGORIES[0];
+                const stuckOptsHtml = Array.isArray(sq.options) && sq.options.length > 0
+                  ? `<div class="mistake-options-grid">${sq.options.map((svg, optIdx) => {
+                      const isCorrect = optIdx === sq.correctIndex;
+                      const isPicked = optIdx === sq.pickedIndex;
+                      const cls = isCorrect ? 'mopt-correct' : isPicked ? 'mopt-wrong' : 'mopt-neutral';
+                      const tag = isCorrect
+                        ? '<span class="mopt-tag mopt-tag-ok">✅ Doğru Cevap</span>'
+                        : isPicked
+                          ? '<span class="mopt-tag mopt-tag-bad">❌ Seçilen</span>'
+                          : '';
+                      return `
+                        <div class="mistake-opt-card ${cls}">
+                          <div class="mopt-top">
+                            <span class="mopt-letter">${OPTION_LETTERS[optIdx]}</span>
+                            ${tag}
+                          </div>
+                          <div class="mopt-svg">${svg}</div>
+                        </div>
+                      `;
+                    }).join('')}</div>`
+                  : `<div class="mistake-visuals">
+                      <div class="mistake-ans-box">
+                        <span class="ans-label">Doğru Cevap (${sq.correctLetter})</span>
+                        ${sq.correctOptionSvg}
+                      </div>
+                    </div>`;
                 return `
                   <article class="mistake-card">
                     <div class="mistake-head">
@@ -868,14 +921,20 @@ function renderParent() {
                       <button class="btn btn-secondary btn-sm" data-action="remove-stuck" data-sid="${escapeHtml(sq.id)}">✅ Anlaşıldı, Kaldır</button>
                     </div>
                     <p class="mistake-prompt">${escapeHtml(sq.prompt)}</p>
-                    <div class="mistake-visuals">
-                      ${sq.promptSvg ? `<div class="mistake-q-svg">${sq.promptSvg}</div>` : (sq.memoryPreviewSvg ? `<div class="mistake-q-svg">${sq.memoryPreviewSvg}</div>` : '')}
-                      <div class="mistake-ans-box">
-                        <span class="ans-label">Doğru Cevap (${sq.correctLetter})</span>
-                        ${sq.correctOptionSvg}
+                    ${sq.audioStory ? `<div class="mistake-story">📖 ${escapeHtml(sq.audioStory)}</div>` : ''}
+                    ${sq.memoryPreviewSvg ? `
+                      <div class="mistake-question-stage">
+                        <span class="mistake-stage-label">👀 Gösterilen Hafıza Görseli</span>
+                        <div class="mistake-q-svg">${sq.memoryPreviewSvg}</div>
                       </div>
-                    </div>
-                    <p class="mistake-exp">💡 ${escapeHtml(sq.explanation)}</p>
+                    ` : ''}
+                    ${sq.promptSvg ? `
+                      <div class="mistake-question-stage">
+                        <div class="mistake-q-svg">${sq.promptSvg}</div>
+                      </div>
+                    ` : ''}
+                    ${stuckOptsHtml}
+                    <div class="mistake-exp"><strong>💡 Çözüm Açıklaması:</strong> ${escapeHtml(sq.explanation)}</div>
                   </article>
                 `;
               }).join('')}
@@ -1166,8 +1225,12 @@ root.addEventListener('click', (e) => {
       id: `${q.id}-${Date.now()}`,
       category: q.category,
       prompt: q.prompt,
+      audioStory: q.audioStory || '',
       promptSvg: q.promptSvg || '',
       memoryPreviewSvg: q.memoryPhase?.previewSvg || '',
+      options: q.options.map((o) => o.svg),
+      correctIndex: q.correctIndex,
+      pickedIndex: picked,
       correctOptionSvg: q.options[q.correctIndex].svg,
       correctLetter: OPTION_LETTERS[q.correctIndex],
       pickedLetter: picked === null ? 'Boş' : OPTION_LETTERS[picked],
@@ -1185,8 +1248,12 @@ root.addEventListener('click', (e) => {
       id: q.id,
       category: q.category,
       prompt: q.prompt,
+      audioStory: q.audioStory || '',
       promptSvg: q.promptSvg || '',
       memoryPreviewSvg: q.memoryPhase?.previewSvg || '',
+      options: q.options.map((o) => o.svg),
+      correctIndex: q.correctIndex,
+      pickedIndex: picked,
       correctOptionSvg: q.options[q.correctIndex].svg,
       correctLetter: OPTION_LETTERS[q.correctIndex],
       pickedLetter: picked === null ? 'Boş' : OPTION_LETTERS[picked],
