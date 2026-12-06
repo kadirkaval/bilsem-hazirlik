@@ -196,8 +196,233 @@ function generateBalanceQuestion(rng, difficulty) {
   };
 }
 
+function generateGridPathQuestion(rng, difficulty = 'orta') {
+  const N = 4;
+  const stepsCount = difficulty === 'kolay' ? 4 : 5;
+  const dirs = [
+    { dr: -1, dc: 0, sym: '↑' },
+    { dr: 1, dc: 0, sym: '↓' },
+    { dr: 0, dc: -1, sym: '←' },
+    { dr: 0, dc: 1, sym: '→' },
+  ];
+
+  const sr = randInt(rng, 0, N - 1);
+  const sc = randInt(rng, 0, N - 1);
+  let r = sr;
+  let c = sc;
+  const arrows = [];
+
+  for (let i = 0; i < stepsCount; i++) {
+    const valid = dirs.filter((d) => {
+      const nr = r + d.dr;
+      const nc = c + d.dc;
+      if (nr < 0 || nr >= N || nc < 0 || nc >= N) return false;
+      // On last step, ensure we don't end on start cell
+      if (i === stepsCount - 1 && nr === sr && nc === sc) return false;
+      return true;
+    });
+    const chosen = pick(rng, valid);
+    r += chosen.dr;
+    c += chosen.dc;
+    arrows.push(chosen.sym);
+  }
+  const er = r;
+  const ec = c;
+
+  // Pick 4 distinct (shape, color) items: 1 at (er, ec), 3 at other non-start cells
+  const shapes = pickDistinct(rng, SHAPES, 4);
+  const colors = pickDistinct(rng, PALETTE, 4);
+  const freeCells = [];
+  for (let rr = 0; rr < N; rr++) {
+    for (let cc = 0; cc < N; cc++) {
+      if ((rr === sr && cc === sc) || (rr === er && cc === ec)) continue;
+      freeCells.push([rr, cc]);
+    }
+  }
+  const distractorCells = pickDistinct(rng, freeCells, 3);
+  const placed = [
+    { r: er, c: ec, shape: shapes[0], color: colors[0], isAnswer: true },
+    { r: distractorCells[0][0], c: distractorCells[0][1], shape: shapes[1], color: colors[1], isAnswer: false },
+    { r: distractorCells[1][0], c: distractorCells[1][1], shape: shapes[2], color: colors[2], isAnswer: false },
+    { r: distractorCells[2][0], c: distractorCells[2][1], shape: shapes[3], color: colors[3], isAnswer: false },
+  ];
+
+  const cell = 42;
+  const pad = 12;
+  const gridSize = cell * N;
+  const w = 320;
+  const h = gridSize + pad * 2;
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+
+  for (let rr = 0; rr < N; rr++) {
+    for (let cc = 0; cc < N; cc++) {
+      const x = pad + cc * cell;
+      const y = pad + rr * cell;
+      inner += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="#FFFFFF" stroke="#334155" stroke-width="1.6" />`;
+    }
+  }
+
+  // Start badge
+  const sx = pad + sc * cell + cell / 2;
+  const sy = pad + sr * cell + cell / 2;
+  inner += `<circle cx="${sx}" cy="${sy}" r="16" fill="#FEF08A" stroke="#CA8A04" stroke-width="2" />`;
+  inner += `<text x="${sx}" y="${sy + 3.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#713F12">BAŞLA</text>`;
+
+  // Placed shapes
+  placed.forEach((p) => {
+    const px = pad + p.c * cell + cell / 2;
+    const py = pad + p.r * cell + cell / 2;
+    inner += renderShape(p.shape.id, { cx: px, cy: py, size: 24, color: p.color.hex });
+  });
+
+  // Arrow sequence box on right
+  const bx = pad + gridSize + 12;
+  const bw = w - bx - 10;
+  inner += `<rect x="${bx}" y="${h / 2 - 36}" width="${bw}" height="72" rx="10" fill="#FEFCE8" stroke="#EAB308" stroke-width="2" />`;
+  inner += `<text x="${bx + bw / 2}" y="${h / 2 - 14}" text-anchor="middle" font-size="11" font-weight="700" fill="#854D0E">Yön Okları</text>`;
+  inner += `<text x="${bx + bw / 2}" y="${h / 2 + 16}" text-anchor="middle" font-size="20" font-weight="800" fill="#0F172A" letter-spacing="2">${arrows.join(' ')}</text>`;
+
+  const makeShapeOpt = (p, key) => ({
+    key,
+    svg: wrapSvg(renderShape(p.shape.id, { cx: 50, cy: 50, size: 54, color: p.color.hex }), 100, 100),
+  });
+
+  const correct = makeShapeOpt(placed[0], 'ans');
+  const distractors = placed.slice(1).map((p, i) => makeShapeOpt(p, `d${i}`));
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  return {
+    category: 'logic',
+    prompt: 'BAŞLA kutusundan okları sırayla (her ok 1 kutu) takip edersen hangi şekle ulaşırsın?',
+    promptSvg: wrapSvg(inner, w, h, 'grid-path-svg'),
+    options,
+    correctIndex,
+    explanation: `BAŞLA kutusundan ${arrows.join(' ')} oklarını sırayla izlediğimizde ${er + 1}. satır, ${ec + 1}. sütundaki ${placed[0].color.name.toLowerCase()} ${placed[0].shape.name} şekline ulaşırız.`,
+  };
+}
+
+function generateGearsQuestion(rng) {
+  const n = pick(rng, [4, 5, 6, 7]);
+  const cwCount = Math.ceil(n / 2); // Gear 1 is CW -> odd gears CW, even gears CCW
+
+  const w = 320;
+  const h = 115;
+  const r = n >= 7 ? 17 : n === 6 ? 19 : 22;
+  const step = r * 2 + 4;
+  const startX = (w - (n - 1) * step) / 2;
+  const cy = 62;
+
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+  const gearColors = ['#3B82F6', '#F59E0B', '#10B981', '#8B5CF6', '#EF4444', '#06B6D4', '#EC4899'];
+
+  for (let i = 0; i < n; i++) {
+    const cx = startX + i * step;
+    const col = gearColors[i % gearColors.length];
+    // Gear teeth
+    for (let t = 0; t < 8; t++) {
+      const ang = (t * 45) * (Math.PI / 180);
+      const tx = cx + Math.cos(ang) * (r + 3);
+      const ty = cy + Math.sin(ang) * (r + 3);
+      inner += `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="3.6" fill="${col}" stroke="#0F172A" stroke-width="1.2" />`;
+    }
+    inner += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#0F172A" stroke-width="2" />`;
+    inner += `<circle cx="${cx}" cy="${cy}" r="${r * 0.45}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.5" />`;
+    inner += `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="12" font-weight="800" fill="#0F172A">${i + 1}</text>`;
+  }
+
+  // Clockwise curved arrow above gear 1
+  inner += `<path d="M${startX - 14} ${cy - r - 12} A16 16 0 0 1 ${startX + 14} ${cy - r - 12}" fill="none" stroke="#DC2626" stroke-width="2.6" stroke-linecap="round" />`;
+  inner += `<path d="M${startX + 9} ${cy - r - 16} L${startX + 16} ${cy - r - 11} L${startX + 9} ${cy - r - 7}" fill="none" stroke="#DC2626" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`;
+  inner += `<text x="${w / 2}" y="20" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">1. çark saat yönünde (↻) dönüyor</text>`;
+
+  const correct = makeNumberOption(cwCount);
+  const candidates = [1, 2, 3, 4, 5, 6]
+    .filter((k) => k !== cwCount && k <= n)
+    .map(makeNumberOption);
+  const { options, correctIndex } = finalizeOptions(rng, correct, candidates);
+
+  return {
+    category: 'logic',
+    prompt: `1. çark saat yönünde (↻) dönerse, birbirine bağlı bu ${n} çarktan toplam kaç tanesi SAAT YÖNÜNDE döner?`,
+    promptSvg: wrapSvg(inner, w, h, 'gears-svg'),
+    options,
+    correctIndex,
+    explanation: `Birbirine değen çarklar zıt yönde döner. 1. çark saat yönünde döndüğüne göre tek numaralı çarklar (${Array.from({ length: cwCount }, (_, i) => i * 2 + 1).join(', ')}) saat yönünde döner: toplam ${cwCount} çark.`,
+  };
+}
+
+function generateClockPatternQuestion(rng, difficulty = 'orta') {
+  const stepMins = difficulty === 'kolay'
+    ? pick(rng, [30, 60])
+    : pick(rng, [30, 45, 60, 75]);
+  const startHour = randInt(rng, 1, 8);
+  const startMin = pick(rng, [0, 15, 30, 45]);
+  const baseTotal = startHour * 60 + startMin;
+
+  const times = [0, 1, 2, 3].map((k) => {
+    const tot = (baseTotal + k * stepMins) % (12 * 60);
+    const h = Math.floor(tot / 60) || 12;
+    const m = tot % 60;
+    return { h, m, tot };
+  });
+
+  const drawClock = (h, m, cx, cy, r) => {
+    let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" />`;
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * 30 - 90) * (Math.PI / 180);
+      const r1 = i % 3 === 0 ? r - 6 : r - 3.5;
+      s += `<line x1="${(cx + Math.cos(ang) * r1).toFixed(1)}" y1="${(cy + Math.sin(ang) * r1).toFixed(1)}" x2="${(cx + Math.cos(ang) * (r - 1)).toFixed(1)}" y2="${(cy + Math.sin(ang) * (r - 1)).toFixed(1)}" stroke="#334155" stroke-width="${i % 3 === 0 ? 2 : 1.2}" />`;
+    }
+    const minAng = (m * 6 - 90) * (Math.PI / 180);
+    const hrAng = (((h % 12) + m / 60) * 30 - 90) * (Math.PI / 180);
+    // Hour hand (black, shorter)
+    s += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(hrAng) * (r * 0.52)).toFixed(1)}" y2="${(cy + Math.sin(hrAng) * (r * 0.52)).toFixed(1)}" stroke="#0F172A" stroke-width="3.2" stroke-linecap="round" />`;
+    // Minute hand (red, longer)
+    s += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(minAng) * (r * 0.76)).toFixed(1)}" y2="${(cy + Math.sin(minAng) * (r * 0.76)).toFixed(1)}" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round" />`;
+    s += `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#0F172A" />`;
+    return s;
+  };
+
+  const w = 320;
+  const h = 104;
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+  [0, 1, 2].forEach((i) => {
+    inner += drawClock(times[i].h, times[i].m, 44 + i * 76, 52, 30);
+  });
+  inner += `<circle cx="272" cy="52" r="30" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.4" stroke-dasharray="5 4" />`;
+  inner += `<text x="272" y="62" text-anchor="middle" font-size="28" font-weight="800" fill="#2563EB">?</text>`;
+
+  const fmt = (t) => `${t.h}:${String(t.m).padStart(2, '0')}`;
+  const makeClockOpt = (t) => ({
+    key: fmt(t),
+    svg: wrapSvg(drawClock(t.h, t.m, 50, 50, 38), 100, 100),
+  });
+
+  const ans = times[3];
+  const distOffsets = [-30, 15, 30, 45, 60, -45];
+  const distractors = distOffsets.map((off) => {
+    const tot = (ans.tot + off + 12 * 60) % (12 * 60);
+    return makeClockOpt({ h: Math.floor(tot / 60) || 12, m: tot % 60, tot });
+  });
+
+  const { options, correctIndex } = finalizeOptions(rng, makeClockOpt(ans), distractors);
+  const stepLabel = stepMins === 60 ? '1 saat' : stepMins === 75 ? '1 saat 15 dakika' : `${stepMins} dakika`;
+
+  return {
+    category: 'logic',
+    prompt: 'Soru işareti (?) yerine hangi saat gelmelidir? (Kırmızı ibre dakikadır.)',
+    promptSvg: wrapSvg(inner, w, h, 'clock-seq-svg'),
+    options,
+    correctIndex,
+    explanation: `Saatler ${fmt(times[0])}, ${fmt(times[1])}, ${fmt(times[2])} şeklinde her adımda ${stepLabel} ilerliyor. Sıradaki saat ${fmt(ans)} olmalıdır.`,
+  };
+}
+
 export function generateLogicQuestion(rng, difficulty = 'orta') {
-  return rng() > 0.48
-    ? generateNumberSequence(rng, difficulty)
-    : generateBalanceQuestion(rng, difficulty);
+  const r = rng();
+  if (r < 0.28) return generateNumberSequence(rng, difficulty);
+  if (r < 0.52) return generateBalanceQuestion(rng, difficulty);
+  if (r < 0.72) return generateGridPathQuestion(rng, difficulty);
+  if (r < 0.86) return generateGearsQuestion(rng);
+  return generateClockPatternQuestion(rng, difficulty);
 }

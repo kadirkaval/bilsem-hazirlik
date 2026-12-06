@@ -6,6 +6,8 @@ import {
   SHAPES,
   pick,
   pickDistinct,
+  randInt,
+  shuffle,
   renderShape,
   renderMultiShapes,
   wrapSvg,
@@ -95,14 +97,107 @@ function generateCountOddOneOut(rng) {
   };
 }
 
+function generateTargetCounting(rng) {
+  const cols = pickDistinct(rng, PALETTE, 4).map((c) => c.hex);
+  const dotPos = randInt(rng, 0, 3); // 0:TL, 1:TR, 2:BL, 3:BR
+  const target = [0, 1, 2, 3].map((i) => (i === dotPos ? 'DOT' : cols[i % 3]));
+  const tileKey = (t) => t.join('|');
+  const targetKey = tileKey(target);
+
+  const count = randInt(rng, 4, 7);
+  const totalCells = 15; // 3 rows x 5 cols — clean & readable on tablet
+  const tiles = Array.from({ length: count }, () => [...target]);
+
+  // Create close distractors (dot moved or 1 color changed) guaranteed != target
+  while (tiles.length < totalCells) {
+    const t = [...target];
+    const mode = randInt(rng, 0, 2);
+    if (mode === 0) {
+      // Move dot to another corner
+      const newDot = (dotPos + randInt(rng, 1, 3)) % 4;
+      t[dotPos] = cols[3];
+      t[newDot] = 'DOT';
+    } else if (mode === 1) {
+      // Swap two colored cells
+      const nonDot = [0, 1, 2, 3].filter((i) => i !== dotPos);
+      const a = nonDot[0];
+      const b = nonDot[1];
+      [t[a], t[b]] = [t[b], t[a]];
+    } else {
+      // Replace one colored cell with 4th color
+      const nonDot = [0, 1, 2, 3].filter((i) => i !== dotPos);
+      t[pick(rng, nonDot)] = cols[3];
+    }
+    if (tileKey(t) !== targetKey) tiles.push(t);
+  }
+  const shuffledTiles = shuffle(rng, tiles);
+
+  const drawTile = (t, x, y, s) => {
+    const h = s / 2;
+    let out = `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="4" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.6" />`;
+    t.forEach((val, idx) => {
+      const cx = x + (idx % 2) * h;
+      const cy = y + Math.floor(idx / 2) * h;
+      if (val === 'DOT') {
+        out += `<rect x="${cx}" y="${cy}" width="${h}" height="${h}" fill="#FFFFFF" stroke="#0F172A" stroke-width="1" />`;
+        out += `<circle cx="${cx + h / 2}" cy="${cy + h / 2}" r="${h * 0.27}" fill="#0F172A" />`;
+      } else {
+        out += `<rect x="${cx}" y="${cy}" width="${h}" height="${h}" fill="${val}" stroke="#0F172A" stroke-width="1" />`;
+      }
+    });
+    return out;
+  };
+
+  // Layout: top banner with target example + 3x5 grid
+  const w = 310;
+  const h = 230;
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+  inner += `<text x="110" y="34" text-anchor="end" font-size="14" font-weight="800" fill="#334155">Örnek Şekil:</text>`;
+  inner += `<rect x="118" y="10" width="44" height="44" rx="7" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2" />`;
+  inner += drawTile(target, 122, 14, 36);
+
+  const tileSize = 44;
+  const gap = 10;
+  const startX = (w - (5 * tileSize + 4 * gap)) / 2;
+  const startY = 68;
+  shuffledTiles.forEach((t, idx) => {
+    const r = Math.floor(idx / 5);
+    const c = idx % 5;
+    inner += drawTile(t, startX + c * (tileSize + gap), startY + r * (tileSize + gap), tileSize);
+  });
+
+  const makeNumOpt = (n) => ({
+    key: String(n),
+    svg: wrapSvg(
+      `<rect x="16" y="16" width="68" height="68" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.5" />` +
+      `<text x="50" y="61" text-anchor="middle" font-size="34" font-weight="800" fill="#1E293B">${n}</text>`,
+      100,
+      100
+    ),
+  });
+
+  const cands = [count - 2, count - 1, count + 1, count + 2].filter((n) => n >= 1 && n !== count);
+  const { options, correctIndex } = finalizeOptions(rng, makeNumOpt(count), cands.map(makeNumOpt));
+
+  return {
+    category: 'odd',
+    prompt: 'Üstteki örnek şekilden (renkleri ve noktanın yeri birebir aynı) tabloda kaç tane vardır?',
+    promptSvg: wrapSvg(inner, w, h, 'count-scan-svg'),
+    options,
+    correctIndex,
+    explanation: `Tabloyu satır satır taradığımızda renklerin ve siyah noktanın konumu örnek şekille birebir aynı olan toplam ${count} adet şekil vardır.`,
+  };
+}
+
 export function generateOddOneOutQuestion(rng, difficulty = 'orta') {
   const r = rng();
   if (difficulty === 'kolay') {
-    // Kolay seviyede önce iç-dış kuralı ve sayı dikkatiyle görsel tarama alışkanlığı kazandır
-    if (r < 0.5) return generateNestedMatchOddOneOut(rng);
-    return generateCountOddOneOut(rng);
+    if (r < 0.35) return generateNestedMatchOddOneOut(rng);
+    if (r < 0.70) return generateCountOddOneOut(rng);
+    return generateTargetCounting(rng);
   }
-  if (r < 0.42) return generateMirrorOddOneOut(rng);
-  if (r < 0.74) return generateNestedMatchOddOneOut(rng);
-  return generateCountOddOneOut(rng);
+  if (r < 0.30) return generateMirrorOddOneOut(rng);
+  if (r < 0.55) return generateNestedMatchOddOneOut(rng);
+  if (r < 0.75) return generateCountOddOneOut(rng);
+  return generateTargetCounting(rng);
 }

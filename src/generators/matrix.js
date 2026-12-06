@@ -6,6 +6,8 @@ import {
   SHAPES,
   pick,
   pickDistinct,
+  randInt,
+  shuffle,
   renderShape,
   renderMultiShapes,
   wrapSvg,
@@ -195,12 +197,82 @@ function generateTransform2x2(rng) {
   };
 }
 
+function generateSudoku4x4(rng) {
+  const colors = pickDistinct(rng, PALETTE, 4);
+  // Base valid 4x4 Latin square, then permute rows & cols
+  const base = [
+    [0, 1, 2, 3],
+    [2, 3, 0, 1],
+    [1, 0, 3, 2],
+    [3, 2, 1, 0],
+  ];
+  const rowOrder = shuffle(rng, [0, 1, 2, 3]);
+  const colOrder = shuffle(rng, [0, 1, 2, 3]);
+  const grid = rowOrder.map((r) => colOrder.map((c) => base[r][c]));
+
+  const tr = randInt(rng, 0, 3);
+  const tc = randInt(rng, 0, 3);
+  const ansIdx = grid[tr][tc];
+
+  // Keep all other cells in row tr and col tc visible (except optionally 1 duplicate color) so target is uniquely forced
+  const hidden = new Set([`${tr},${tc}`]);
+  const otherCells = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (r !== tr && c !== tc) otherCells.push(`${r},${c}`);
+    }
+  }
+  shuffle(rng, otherCells).slice(0, 4).forEach((k) => hidden.add(k));
+
+  const cell = 44;
+  const pad = 12;
+  const size = cell * 4 + pad * 2;
+  let inner = `<rect x="2" y="2" width="${size - 4}" height="${size - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.2" />`;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const x = pad + c * cell;
+      const y = pad + r * cell;
+      const isTarget = r === tr && c === tc;
+      inner += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${isTarget ? '#EFF6FF' : '#FFFFFF'}" stroke="${isTarget ? '#2563EB' : '#334155'}" stroke-width="${isTarget ? 2.4 : 1.6}" />`;
+      if (isTarget) {
+        inner += `<text x="${x + cell / 2}" y="${y + cell / 2 + 10}" text-anchor="middle" font-size="26" font-weight="800" fill="#2563EB">?</text>`;
+      } else if (!hidden.has(`${r},${c}`)) {
+        inner += `<circle cx="${x + cell / 2}" cy="${y + cell / 2}" r="14" fill="${colors[grid[r][c]].hex}" stroke="#0F172A" stroke-width="1.8" />`;
+      }
+    }
+  }
+
+  const makeCircleOpt = (colObj, key) => ({
+    key,
+    svg: wrapSvg(`<circle cx="50" cy="50" r="28" fill="${colObj.hex}" stroke="#0F172A" stroke-width="2.5" />`, 100, 100),
+  });
+
+  const correct = makeCircleOpt(colors[ansIdx], colors[ansIdx].id);
+  const distractors = colors
+    .filter((_, idx) => idx !== ansIdx)
+    .map((c) => makeCircleOpt(c, c.id));
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  return {
+    category: 'matrix',
+    prompt: 'Her satır ve sütunda her renk sadece 1 kez olmalıdır. Soru işareti (?) yerine hangi renk gelmelidir?',
+    promptSvg: wrapSvg(inner, size, size, 'sudoku-svg'),
+    options,
+    correctIndex,
+    explanation: `Her satırda ve sütunda 4 farklı renk birer kez yer alır. Soru işaretinin satır ve sütununda diğer 3 renk bulunduğu için boş kutuya ${colors[ansIdx].name.toLowerCase()} daire gelmelidir.`,
+  };
+}
+
 export function generateMatrixQuestion(rng, difficulty = 'orta') {
   if (difficulty === 'kolay') {
-    return rng() > 0.45 ? generateTransform2x2(rng) : generateCountMatrix3x3(rng);
+    const r = rng();
+    if (r < 0.35) return generateTransform2x2(rng);
+    if (r < 0.70) return generateCountMatrix3x3(rng);
+    return generateSudoku4x4(rng);
   }
   const r = rng();
-  if (r < 0.45) return generateLatin3x3(rng, difficulty);
-  if (r < 0.78) return generateCountMatrix3x3(rng);
+  if (r < 0.35) return generateLatin3x3(rng, difficulty);
+  if (r < 0.60) return generateCountMatrix3x3(rng);
+  if (r < 0.80) return generateSudoku4x4(rng);
   return generateTransform2x2(rng);
 }

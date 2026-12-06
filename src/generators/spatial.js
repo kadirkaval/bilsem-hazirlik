@@ -5,6 +5,7 @@ import {
   PALETTE,
   pick,
   randInt,
+  shuffle,
   wrapSvg,
   finalizeOptions,
 } from './svgHelpers.js';
@@ -199,6 +200,13 @@ function generateMirrorSymmetry(rng) {
     makeGridOpt(bothFlipped),
     makeGridOpt(mutated),
   ];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const alt = mirrored.map((row) => [...row]);
+      alt[r][c] = alt[r][c] ? null : c1.hex;
+      distractors.push(makeGridOpt(alt));
+    }
+  }
 
   const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
   return {
@@ -285,9 +293,215 @@ function generateTopDownView(rng) {
   };
 }
 
+function generatePaperFolding(rng, difficulty = 'orta') {
+  const modes = difficulty === 'kolay' ? ['vertical', 'horizontal'] : ['vertical', 'horizontal', 'both'];
+  const foldMode = pick(rng, modes);
+
+  // Virtual 4x4 hole grid (r: 0..3, c: 0..3)
+  let r0, c0;
+  let holes = [];
+  if (foldMode === 'vertical') {
+    r0 = pick(rng, [0, 1, 2, 3]);
+    c0 = pick(rng, [0, 1]);
+    holes = [[r0, c0], [r0, 3 - c0]];
+  } else if (foldMode === 'horizontal') {
+    r0 = pick(rng, [0, 1]);
+    c0 = pick(rng, [0, 1, 2, 3]);
+    holes = [[r0, c0], [3 - r0, c0]];
+  } else {
+    r0 = pick(rng, [0, 1]);
+    c0 = pick(rng, [0, 1]);
+    holes = [
+      [r0, c0],
+      [r0, 3 - c0],
+      [3 - r0, c0],
+      [3 - r0, 3 - c0],
+    ];
+  }
+
+  const holesKey = (pts) =>
+    pts
+      .map(([r, c]) => `${r},${c}`)
+      .sort()
+      .join('|');
+
+  const renderOpenedPaper = (pts) => {
+    const pad = 10;
+    const size = 80;
+    const step = size / 4;
+    let s = `<rect x="${pad}" y="${pad}" width="${size}" height="${size}" rx="6" fill="#FEFCE8" stroke="#0F172A" stroke-width="2.2" />`;
+    if (foldMode === 'vertical' || foldMode === 'both') {
+      s += `<line x1="${pad + size / 2}" y1="${pad}" x2="${pad + size / 2}" y2="${pad + size}" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="4 3" />`;
+    }
+    if (foldMode === 'horizontal' || foldMode === 'both') {
+      s += `<line x1="${pad}" y1="${pad + size / 2}" x2="${pad + size}" y2="${pad + size / 2}" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="4 3" />`;
+    }
+    pts.forEach(([r, c]) => {
+      const cx = pad + c * step + step / 2;
+      const cy = pad + r * step + step / 2;
+      s += `<circle cx="${cx}" cy="${cy}" r="6.5" fill="#0F172A" />`;
+    });
+    return wrapSvg(s, 100, 100);
+  };
+
+  // Build prompt SVG: [Full paper with fold line] -> [Folded with punch] -> [?]
+  const pSize = 72;
+  const pStep = pSize / 4;
+  let promptInner = `<rect x="2" y="2" width="316" height="116" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+
+  // Stage 1: Unfolded paper with red fold crease(s)
+  const x1 = 16;
+  const y1 = 22;
+  promptInner += `<rect x="${x1}" y="${y1}" width="${pSize}" height="${pSize}" rx="5" fill="#FEFCE8" stroke="#0F172A" stroke-width="2" />`;
+  if (foldMode === 'vertical' || foldMode === 'both') {
+    promptInner += `<line x1="${x1 + pSize / 2}" y1="${y1 - 3}" x2="${x1 + pSize / 2}" y2="${y1 + pSize + 3}" stroke="#EF4444" stroke-width="2.2" stroke-dasharray="5 3" />`;
+  }
+  if (foldMode === 'horizontal' || foldMode === 'both') {
+    promptInner += `<line x1="${x1 - 3}" y1="${y1 + pSize / 2}" x2="${x1 + pSize + 3}" y2="${y1 + pSize / 2}" stroke="#EF4444" stroke-width="2.2" stroke-dasharray="5 3" />`;
+  }
+
+  // Arrow 1: katla
+  promptInner += `<text x="108" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">katla</text>`;
+  promptInner += `<path d="M94 58 H120 M115 53 L121 58 L115 63" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`;
+
+  // Stage 2: Folded paper + punched hole
+  const x2 = 132;
+  const y2 = 22;
+  const fw = foldMode === 'horizontal' ? pSize : pSize / 2;
+  const fh = foldMode === 'vertical' ? pSize : pSize / 2;
+  const fx = x2 + (pSize - fw) / 2;
+  const fy = y2 + (pSize - fh) / 2;
+  promptInner += `<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="4" fill="#FEF9C3" stroke="#0F172A" stroke-width="2" />`;
+  const hx = fx + c0 * pStep + pStep / 2;
+  const hy = fy + r0 * pStep + pStep / 2;
+  promptInner += `<circle cx="${hx}" cy="${hy}" r="5.5" fill="#0F172A" />`;
+
+  // Arrow 2: aç
+  promptInner += `<text x="218" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">aç</text>`;
+  promptInner += `<path d="M206 58 H228 M223 53 L229 58 L223 63" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`;
+
+  // Stage 3: ? box
+  promptInner += `<rect x="236" y="22" width="${pSize}" height="${pSize}" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.2" stroke-dasharray="5 4" />`;
+  promptInner += `<text x="${236 + pSize / 2}" y="${22 + pSize / 2 + 11}" text-anchor="middle" font-size="30" font-weight="800" fill="#2563EB">?</text>`;
+
+  // Build rich distinct distractors
+  const wrongSets = [
+    [[r0, c0]],
+    [[r0, c0], [3 - r0, 3 - c0]],
+    [[r0, c0], [r0, 3 - c0]],
+    [[r0, c0], [3 - r0, c0]],
+    [[3 - r0, c0], [3 - r0, 3 - c0]],
+    [[r0, 3 - c0], [3 - r0, 3 - c0]],
+    [[0, 0], [0, 3], [3, 0], [3, 3]],
+    [[1, 1], [1, 2], [2, 1], [2, 2]],
+    [[r0, (c0 + 1) % 2], [r0, 3 - ((c0 + 1) % 2)]],
+    [[(r0 + 1) % 2, c0], [3 - ((r0 + 1) % 2), c0]],
+    [[r0, c0], [r0, 3 - c0], [3 - r0, c0]],
+  ];
+
+  const correct = { key: holesKey(holes), svg: renderOpenedPaper(holes) };
+  const distractors = wrongSets.map((pts) => ({ key: holesKey(pts), svg: renderOpenedPaper(pts) }));
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  const expText = foldMode === 'vertical'
+    ? 'Kâğıt ortadan dikey katlandığı için delik, dikey katlama çizgisine göre sağ-sol simetrik olarak 2 kez açılır.'
+    : foldMode === 'horizontal'
+      ? 'Kâğıt ortadan yatay katlandığı için delik, yatay katlama çizgisine göre üst-alt simetrik olarak 2 kez açılır.'
+      : 'Kâğıt hem dikey hem yatay (4 kat) katlandığı için açıldığında delik 4 çeyrekte de simetrik olarak toplam 4 kez görünür.';
+
+  return {
+    category: 'spatial',
+    prompt: 'Kâğıt kırmızı çizgilerden katlanıp deliniyor. Kâğıt tamamen açılınca hangi görünüm oluşur?',
+    promptSvg: wrapSvg(promptInner, 320, 120, 'paper-fold-svg'),
+    options,
+    correctIndex,
+    explanation: expText,
+  };
+}
+
+function generateCubeNetOpposite(rng) {
+  // All 4 mathematically verified 6-face cube nets with exact opposite pairs
+  const NETS = [
+    {
+      name: 'artı',
+      cells: [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1], [3, 1]],
+      opposites: [[0, 4], [1, 3], [2, 5]],
+    },
+    {
+      name: 'Z-tipi',
+      cells: [[0, 0], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1]],
+      opposites: [[1, 5], [0, 3], [2, 4]],
+    },
+    {
+      name: '1-4-1',
+      cells: [[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [2, 2]],
+      opposites: [[1, 3], [2, 4], [0, 5]],
+    },
+    {
+      name: 'merdiven',
+      cells: [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2], [2, 3]],
+      opposites: [[0, 3], [1, 4], [2, 5]],
+    },
+  ];
+
+  const net = pick(rng, NETS);
+  const useLetters = rng() > 0.5;
+  const labels = shuffle(rng, useLetters ? ['K', 'L', 'M', 'N', 'P', 'R'] : ['1', '2', '3', '4', '5', '6']);
+  const chosenPair = pick(rng, net.opposites);
+  const [idxA, idxB] = rng() > 0.5 ? chosenPair : [chosenPair[1], chosenPair[0]];
+  const targetLabel = labels[idxA];
+  const answerLabel = labels[idxB];
+
+  // Draw the net cleanly centered
+  const maxR = Math.max(...net.cells.map(([r]) => r));
+  const maxC = Math.max(...net.cells.map(([, c]) => c));
+  const cell = 42;
+  const w = (maxC + 1) * cell + 40;
+  const h = (maxR + 1) * cell + 36;
+  const offX = (w - (maxC + 1) * cell) / 2;
+  const offY = (h - (maxR + 1) * cell) / 2;
+
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+  net.cells.forEach(([r, c], i) => {
+    const x = offX + c * cell;
+    const y = offY + r * cell;
+    const isTarget = i === idxA;
+    inner += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="4" fill="${isTarget ? '#DBEAFE' : '#FFFFFF'}" stroke="${isTarget ? '#2563EB' : '#0F172A'}" stroke-width="${isTarget ? 2.6 : 2}" />`;
+    inner += `<text x="${x + cell / 2}" y="${y + cell / 2 + 8}" text-anchor="middle" font-size="22" font-weight="800" fill="${isTarget ? '#1D4ED8' : '#0F172A'}">${labels[i]}</text>`;
+  });
+
+  const makeFaceOpt = (lbl) => ({
+    key: String(lbl),
+    svg: wrapSvg(
+      `<rect x="16" y="16" width="68" height="68" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.5" />` +
+      `<text x="50" y="61" text-anchor="middle" font-size="34" font-weight="800" fill="#1E293B">${lbl}</text>`,
+      100,
+      100
+    ),
+  });
+
+  const otherLabels = labels.filter((l) => l !== targetLabel && l !== answerLabel);
+  const { options, correctIndex } = finalizeOptions(
+    rng,
+    makeFaceOpt(answerLabel),
+    otherLabels.map(makeFaceOpt)
+  );
+
+  return {
+    category: 'spatial',
+    prompt: `Bu açınım katlanıp küp yapıldığında "${targetLabel}" yüzünün TAM KARŞISINA hangi yüz gelir?`,
+    promptSvg: wrapSvg(inner, w, h, 'cube-net-svg'),
+    options,
+    correctIndex,
+    explanation: `Açınımda bir kare atlayarak (veya katlama kenarlarını sırayla kapatarak) baktığımızda "${targetLabel}" yüzünün tam karşısına "${answerLabel}" yüzü gelir.`,
+  };
+}
+
 export function generateSpatialQuestion(rng, difficulty = 'orta') {
   const r = rng();
-  if (r < 0.42) return generateCubeCounting(rng, difficulty);
-  if (r < 0.72) return generateMirrorSymmetry(rng);
+  if (r < 0.25) return generateCubeCounting(rng, difficulty);
+  if (r < 0.45) return generateMirrorSymmetry(rng);
+  if (r < 0.65) return generatePaperFolding(rng, difficulty);
+  if (r < 0.85) return generateCubeNetOpposite(rng);
   return generateTopDownView(rng);
 }

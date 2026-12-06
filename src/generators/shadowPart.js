@@ -175,6 +175,84 @@ function generatePartWholeQuestion(rng) {
   };
 }
 
+function generateSubgridSearch(rng) {
+  const colors = pickDistinct(rng, PALETTE, 4).map((c) => c.hex);
+  const N = 5;
+  const grid = Array.from({ length: N }, () =>
+    Array.from({ length: N }, () => pick(rng, colors))
+  );
+
+  const subKey = (m) => m.flat().join('|');
+  const existingKeys = new Set();
+  for (let r = 0; r <= N - 2; r++) {
+    for (let c = 0; c <= N - 2; c++) {
+      existingKeys.add(subKey([
+        [grid[r][c], grid[r][c + 1]],
+        [grid[r + 1][c], grid[r + 1][c + 1]],
+      ]));
+    }
+  }
+
+  const tr = randInt(rng, 0, N - 2);
+  const tc = randInt(rng, 0, N - 2);
+  const target = [
+    [grid[tr][tc], grid[tr][tc + 1]],
+    [grid[tr + 1][tc], grid[tr + 1][tc + 1]],
+  ];
+
+  const draw2x2 = (m) => {
+    let s = '';
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        s += `<rect x="${12 + c * 38}" y="${12 + r * 38}" width="38" height="38" rx="4" fill="${m[r][c]}" stroke="#0F172A" stroke-width="2" />`;
+      }
+    }
+    return wrapSvg(s, 100, 100);
+  };
+
+  // Generate distractors guaranteed NOT to appear anywhere in the 5x5 grid
+  const distractors = [];
+  const seenDist = new Set([subKey(target)]);
+  for (let tries = 0; tries < 200 && distractors.length < 6; tries++) {
+    const cand = [
+      [pick(rng, colors), pick(rng, colors)],
+      [pick(rng, colors), pick(rng, colors)],
+    ];
+    const k = subKey(cand);
+    if (!existingKeys.has(k) && !seenDist.has(k)) {
+      seenDist.add(k);
+      distractors.push({ key: k, svg: draw2x2(cand) });
+    }
+  }
+
+  // Draw 5x5 big pattern
+  const cell = 34;
+  const pad = 10;
+  const size = cell * N + pad * 2;
+  let inner = `<rect x="2" y="2" width="${size - 4}" height="${size - 4}" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" />`;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      inner += `<rect x="${pad + c * cell}" y="${pad + r * cell}" width="${cell}" height="${cell}" rx="3" fill="${grid[r][c]}" stroke="#FFFFFF" stroke-width="1.8" />`;
+    }
+  }
+  inner += `<rect x="${pad}" y="${pad}" width="${cell * N}" height="${cell * N}" rx="3" fill="none" stroke="#0F172A" stroke-width="2" />`;
+
+  const correct = { key: subKey(target), svg: draw2x2(target) };
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  return {
+    category: 'shadow',
+    prompt: 'Aşağıdaki 2×2 parçalardan hangisi büyük desenin içinde AYNEN vardır?',
+    promptSvg: wrapSvg(inner, size, size, 'subgrid-svg'),
+    options,
+    correctIndex,
+    explanation: `Büyük desende ${tr + 1}. satır, ${tc + 1}. sütundan başlayan 2×2 bölümde bu parça renk sırası değişmeden birebir yer almaktadır.`,
+  };
+}
+
 export function generateShadowPartQuestion(rng) {
-  return rng() > 0.45 ? generateShadowQuestion(rng) : generatePartWholeQuestion(rng);
+  const r = rng();
+  if (r < 0.36) return generateShadowQuestion(rng);
+  if (r < 0.68) return generatePartWholeQuestion(rng);
+  return generateSubgridSearch(rng);
 }
