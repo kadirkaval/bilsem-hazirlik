@@ -48,6 +48,7 @@ function defaultState() {
     diagnostic: null,
     adaptivePlan: null,
     stuckQuestions: [],
+    recentMistakes: [],
   };
 }
 
@@ -104,6 +105,20 @@ export function removeStuckQuestion(state, id) {
   return next;
 }
 
+export function removeRecentMistake(state, id) {
+  const next = structuredClone(state);
+  next.recentMistakes = (next.recentMistakes || []).filter((m) => m.id !== id);
+  saveState(next);
+  return next;
+}
+
+export function clearRecentMistakes(state) {
+  const next = structuredClone(state);
+  next.recentMistakes = [];
+  saveState(next);
+  return next;
+}
+
 export function incrementHintUsed(state) {
   const next = structuredClone(state);
   next.hintsUsed = (next.hintsUsed || 0) + 1;
@@ -111,13 +126,34 @@ export function incrementHintUsed(state) {
   return next;
 }
 
-export function recordSessionResult(state, { mode, categoryId, questions, answers, durationSec }) {
+export function recordSessionResult(state, { mode, title, categoryId, questions, answers, durationSec }) {
   const next = structuredClone(state);
   let correctCount = 0;
+  const today = getTodayKey();
+  const stamp = Date.now();
+  const sessionMistakes = [];
 
   questions.forEach((q, idx) => {
     const isCorrect = answers[idx] === q.correctIndex;
-    if (isCorrect) correctCount++;
+    if (isCorrect) {
+      correctCount++;
+    } else {
+      sessionMistakes.push({
+        id: `m-${stamp}-${idx}`,
+        date: today,
+        testTitle: title || (mode === 'daily' ? 'Bugünün Zorunlu Testi' : mode === 'exam' ? 'Süreli Mini Deneme' : 'Konu Pratiği'),
+        qNum: idx + 1,
+        category: q.category,
+        prompt: q.prompt,
+        audioStory: q.audioStory || '',
+        promptSvg: q.promptSvg || '',
+        memoryPreviewSvg: q.memoryPhase?.previewSvg || '',
+        options: (q.options || []).map((o) => o.svg),
+        correctIndex: q.correctIndex,
+        pickedIndex: answers[idx],
+        explanation: q.explanation || '',
+      });
+    }
 
     if (!next.categoryStats[q.category]) {
       next.categoryStats[q.category] = { attempted: 0, correct: 0 };
@@ -126,10 +162,14 @@ export function recordSessionResult(state, { mode, categoryId, questions, answer
     if (isCorrect) next.categoryStats[q.category].correct += 1;
   });
 
+  if (sessionMistakes.length > 0) {
+    if (!Array.isArray(next.recentMistakes)) next.recentMistakes = [];
+    next.recentMistakes = [...sessionMistakes, ...next.recentMistakes].slice(0, 30);
+  }
+
   const earnedStars = correctCount * 2 + (mode === 'daily' ? 10 : mode === 'diagnostic' ? 15 : 5);
   next.stars += earnedStars;
 
-  const today = getTodayKey();
   if (!next.dailyTasksDone) next.dailyTasksDone = {};
   if (!next.dailyTasksDone[today]) next.dailyTasksDone[today] = {};
   if (mode === 'daily') {

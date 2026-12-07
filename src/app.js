@@ -15,6 +15,8 @@ import {
   resetState,
   saveStuckQuestion,
   removeStuckQuestion,
+  removeRecentMistake,
+  clearRecentMistakes,
   recordSessionResult,
   computeStreak,
   getTodayKey,
@@ -91,6 +93,30 @@ function getEffectiveExamCount() {
   return Math.max(20, getEffectiveDailyCount());
 }
 
+function computeMistakeDrivenWeights() {
+  const weights = { ...(appState.adaptivePlan?.weights || {}) };
+  // Boost categories with lower overall accuracy
+  CATEGORIES.forEach((cat) => {
+    if (cat.id === 'auditory') return;
+    const st = appState.categoryStats?.[cat.id];
+    if (st && st.attempted >= 4) {
+      const pct = Math.round((st.correct / st.attempted) * 100);
+      if (pct < 72) weights[cat.id] = Math.max(weights[cat.id] || 1, 3);
+      else if (pct < 78) weights[cat.id] = Math.max(weights[cat.id] || 1, 2);
+    }
+  });
+  // Extra boost for categories missed in recent tests
+  const recentCounts = {};
+  (appState.recentMistakes || []).slice(0, 15).forEach((m) => {
+    recentCounts[m.category] = (recentCounts[m.category] || 0) + 1;
+  });
+  Object.entries(recentCounts).forEach(([catId, cnt]) => {
+    if (catId === 'auditory') return;
+    weights[catId] = Math.min(4, Math.max(weights[catId] || 1, cnt >= 2 ? 3 : 2));
+  });
+  return Object.keys(weights).length > 0 ? weights : null;
+}
+
 function startSession(mode, opts = {}) {
   clearTimers();
   const dailyCount = getEffectiveDailyCount();
@@ -105,7 +131,7 @@ function startSession(mode, opts = {}) {
   } else if (mode === 'daily') {
     const today = getTodayKey();
     const isBonus = Boolean(opts.bonus);
-    const adaptiveWeights = appState.adaptivePlan?.weights || null;
+    const adaptiveWeights = computeMistakeDrivenWeights();
     questions = isBonus
       ? generateMockExam(dailyCount, difficulty, Date.now())
       : generateDailyMission(today, dailyCount, difficulty, adaptiveWeights);
@@ -242,6 +268,7 @@ function finishSession() {
   const durationSec = Math.max(1, Math.round((Date.now() - session.startedAt) / 1000));
   const { state, correctCount, earnedStars } = recordSessionResult(appState, {
     mode: session.mode,
+    title: session.title,
     categoryId: session.categoryId,
     questions: session.questions,
     answers: session.answers,
@@ -423,6 +450,20 @@ function renderHome() {
     ? '✅ Bugünün Zorunlu Testi Tamamlandı!'
     : '📌 Her Gün Zorunlu Test · Bugün Henüz Çözülmedi';
 
+  const recentMistakesCount = (appState.recentMistakes || []).length;
+  const totalBadgeCount = recentMistakesCount + (appState.stuckQuestions?.length || 0);
+  const recentMistakesBannerHtml = recentMistakesCount > 0
+    ? `
+      <section class="tip-card" style="margin-bottom:16px;">
+        <div>
+          <strong>🔍 Son Testlerden İncelenmeyi Bekleyen ${recentMistakesCount} Yanlış Soru Var</strong>
+          <p style="margin:4px 0 0;">Testten çıkılsa bile tüm yanlış sorular 4 şıkkı ve çözümüyle otomatik kaydedilir. İstediğiniz zaman açıp birlikte inceleyebilirsiniz.</p>
+        </div>
+        <button class="btn btn-primary" data-action="open-parent">🔍 Yanlışları İncele</button>
+      </section>
+    `
+    : '';
+
   return `
     <div class="page-shell">
       <header class="top-header">
@@ -437,7 +478,7 @@ function renderHome() {
           <div class="stat-pill" title="Ardışık gün serisi">🔥 <strong>${streak}</strong> gün</div>
           <div class="stat-pill" title="Toplam yıldız">⭐ <strong>${appState.stars}</strong></div>
           <button class="btn btn-ghost" data-action="open-parent">
-            📊 Veli Raporu${(appState.stuckQuestions?.length || 0) > 0 ? ` <span class="stuck-badge">${appState.stuckQuestions.length}</span>` : ''}
+            📊 Veli Raporu${totalBadgeCount > 0 ? ` <span class="stuck-badge">${totalBadgeCount}</span>` : ''}
           </button>
         </div>
       </header>
@@ -445,6 +486,7 @@ function renderHome() {
       ${countdownHtml}
       ${diagnosticBannerHtml}
       ${routineCardHtml}
+      ${recentMistakesBannerHtml}
 
       <section class="hero-grid">
         <article class="hero-card hero-daily">
@@ -882,6 +924,70 @@ function renderParent() {
       ${weakTip}
 
       <section class="card-panel">
+        <div class="mistake-head" style="margin-bottom:12px;">
+          <h3 style="margin:0;">🔍 Son Testlerdeki Yanlışlar (${(appState.recentMistakes || []).length})</h3>
+          ${(appState.recentMistakes || []).length > 0
+            ? '<button class="btn btn-ghost btn-sm" data-action="clear-recent-mistakes">🗑️ Tümünü Temizle</button>'
+            : ''}
+        </div>
+        ${(appState.recentMistakes || []).length === 0
+          ? '<p class="muted">Henüz kaydedilmiş yanlış soru yok. Bundan sonra biten her testteki yanlış ve boş sorular testten çıkılsa bile tüm şıkları ve açıklamasıyla otomatik olarak burada saklanacak.</p>'
+          : `<div class="mistakes-list">
+              ${appState.recentMistakes.map((m) => {
+                const cat = CATEGORY_MAP[m.category] || CATEGORIES[0];
+                const pickedText = m.pickedIndex === null || m.pickedIndex === undefined ? 'Boş' : `${OPTION_LETTERS[m.pickedIndex]} seçeneği`;
+                const optsHtml = Array.isArray(m.options) && m.options.length > 0
+                  ? `<div class="mistake-options-grid">${m.options.map((svg, optIdx) => {
+                      const isCorrect = optIdx === m.correctIndex;
+                      const isPicked = optIdx === m.pickedIndex;
+                      const cls = isCorrect ? 'mopt-correct' : isPicked ? 'mopt-wrong' : 'mopt-neutral';
+                      const tag = isCorrect
+                        ? '<span class="mopt-tag mopt-tag-ok">✅ Doğru Cevap</span>'
+                        : isPicked
+                          ? '<span class="mopt-tag mopt-tag-bad">❌ Seçilen</span>'
+                          : '';
+                      return `
+                        <div class="mistake-opt-card ${cls}">
+                          <div class="mopt-top">
+                            <span class="mopt-letter">${OPTION_LETTERS[optIdx]}</span>
+                            ${tag}
+                          </div>
+                          <div class="mopt-svg">${svg}</div>
+                        </div>
+                      `;
+                    }).join('')}</div>`
+                  : '';
+                return `
+                  <article class="mistake-card">
+                    <div class="mistake-head">
+                      <span class="cat-chip" style="--cat-color:${cat.color}; --cat-bg:${cat.bg};">${cat.icon} ${cat.shortName} · ${escapeHtml(m.testTitle)} (${m.date})</span>
+                      <div class="fb-actions">
+                        <span class="mistake-badge">Seçilen: <strong>${pickedText}</strong> · Doğru: <strong>${OPTION_LETTERS[m.correctIndex]}</strong></span>
+                        <button class="btn btn-secondary btn-sm" data-action="remove-recent-mistake" data-mid="${escapeHtml(m.id)}">✅ İncelendi</button>
+                      </div>
+                    </div>
+                    <p class="mistake-prompt">${escapeHtml(m.prompt)}</p>
+                    ${m.audioStory ? `<div class="mistake-story">📖 ${escapeHtml(m.audioStory)}</div>` : ''}
+                    ${m.memoryPreviewSvg ? `
+                      <div class="mistake-question-stage">
+                        <span class="mistake-stage-label">👀 Gösterilen Hafıza Görseli</span>
+                        <div class="mistake-q-svg">${m.memoryPreviewSvg}</div>
+                      </div>
+                    ` : ''}
+                    ${m.promptSvg ? `
+                      <div class="mistake-question-stage">
+                        <div class="mistake-q-svg">${m.promptSvg}</div>
+                      </div>
+                    ` : ''}
+                    ${optsHtml}
+                    <div class="mistake-exp"><strong>💡 Çözüm Açıklaması:</strong> ${escapeHtml(m.explanation)}</div>
+                  </article>
+                `;
+              }).join('')}
+            </div>`}
+      </section>
+
+      <section class="card-panel">
         <h3>📌 Birlikte İncelenecek Sorular (${(appState.stuckQuestions || []).length})</h3>
         ${(appState.stuckQuestions || []).length === 0
           ? '<p class="muted">Şu an işaretlenmiş "Anlamadım" sorusu yok. Çocuğunuz zorlandığı bir soruda "📌 Anlamadım, Veliyle Bak" butonuna bastığında soru tüm görseli ve açıklamasıyla burada birikir.</p>'
@@ -1263,6 +1369,14 @@ root.addEventListener('click', (e) => {
   }
   else if (action === 'remove-stuck') {
     appState = removeStuckQuestion(appState, btn.dataset.sid);
+    render();
+  }
+  else if (action === 'remove-recent-mistake') {
+    appState = removeRecentMistake(appState, btn.dataset.mid);
+    render();
+  }
+  else if (action === 'clear-recent-mistakes') {
+    appState = clearRecentMistakes(appState);
     render();
   }
   else if (action === 'copy-report') {

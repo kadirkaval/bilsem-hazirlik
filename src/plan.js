@@ -47,48 +47,48 @@ export const DAILY_PLAN = {
     sequence: 'orta',
     analogy: 'orta',
   },
-  // Haftanın günlerine göre Nadire'nin 1. Aşama günlük çalışma sırası (0=Pazar .. 6=Cumartesi)
+  // Haftanın günlerine göre Nadire'nin yanlışlarına ve en zayıf alanlarına odaklı 1. Aşama günlük çalışma sırası (0=Pazar .. 6=Cumartesi)
   weeklySchedule: {
     0: {
       dayName: 'Pazar',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '15 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'cipher', label: 'Şifreleme & Kodlama', detail: '10 soru · günün odağı', icon: '🔐' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'odd', label: 'Farklı Olanı Bul (Dikkat)', detail: '10 soru · yanlış odağı', icon: '🔎' },
       ],
     },
     1: {
       dayName: 'Pazartesi',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '15 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'memory', label: 'Görsel Hafıza', detail: '10 soru · günün odağı', icon: '👀' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'analogy', label: 'Görsel Benzeşim', detail: '10 soru · yanlış odağı', icon: '🔗' },
       ],
     },
     2: {
       dayName: 'Salı',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '15 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'odd', label: 'Farklı Olanı Bul (Dikkat)', detail: '10 soru · günün odağı', icon: '🔎' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'odd', label: 'Farklı Olanı Bul (Dikkat)', detail: '10 soru · en çok yanlış yapılan alan', icon: '🔎' },
       ],
     },
     3: {
       dayName: 'Çarşamba',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '20 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'logic', label: 'Sayı & Terazi Mantığı', detail: '10 soru · günün odağı', icon: '⚖️' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'logic', label: 'Sayı & Terazi Mantığı', detail: '10 soru · yeni soru tipleri odağı', icon: '⚖️' },
       ],
     },
     4: {
       dayName: 'Perşembe',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '25 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'memory', label: 'Görsel Hafıza', detail: '10 soru · günün odağı', icon: '👀' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'sequence', label: 'Şekil Örüntüsü', detail: '10 soru · yanlış odağı', icon: '🔁' },
       ],
     },
     5: {
       dayName: 'Cuma',
       tasks: [
-        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '25 soru · 1. aşama karma', icon: '🚀' },
-        { type: 'category', categoryId: 'analogy', label: 'Görsel Benzeşim', detail: '10 soru · günün odağı', icon: '🔗' },
+        { type: 'daily', label: 'Bugünün Zorunlu Testi', detail: '1. aşama karma', icon: '🚀' },
+        { type: 'category', categoryId: 'memory', label: 'Görsel Hafıza', detail: '10 soru · orta seviye pekiştirme', icon: '👀' },
       ],
     },
     6: {
