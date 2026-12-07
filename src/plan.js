@@ -6,11 +6,12 @@
  * 2026-12-03: 25 soruluk yeni hedef + ipuçsuz gerçek sınav modu. Odak: Görsel Hafıza (%55), Görsel Benzeşim (%57) ve Şekil Örüntüsü (%67).
  * 2026-12-05: Bugünkü görevde 25/30 (%83) harika sıçrama! Benzeşim %81'e, Matris %94'e çıktı. Bu hafta süreli denemeler telaş azaltmak için soru başı 60 sn; odak: Görsel Hafıza (%63), Şekil Örüntüsü (%67) ve Dikkat (3 yanlış).
  * 2026-12-06: Toplam 40 soruda 36 doğru (%90)! Bugünün görevi 26/30 (%87), Şifreleme 14/14 (%81), Hafıza 4/4 (%68), Örüntü 3/3 (%73), Mantık 2/2 (%78 -> 'orta'ya yükseldi). 4 yanlışın tamamı Dikkat (2) ve Benzeşim (2); yeni odak: Görsel Hafıza (%68), Dikkat (%72) ve Benzeşim.
+ * 2026-12-07: 35 soruluk yeni hedef + 8 yeni soru tipinde 29/35 (%83)! Görsel Hafıza 14/16 (%88) ile %74'e sıçradı -> 'orta'ya yükseldi! Küp & Simetri 4/4 (%83), Şifreleme 5/5 (son 2 gün 19/19!). Tek %70 altı alan Dikkat (%69, 3/6); Salı odak: Dikkat + Mantık.
  * 21 Aralık Ön Değerlendirme'ye kadar %100 1. Aşama görsel & mantık konularına odaklanıyoruz (Sesli Hikaye hariç).
  */
 
 export const DAILY_PLAN = {
-  updatedAt: '2026-12-06',
+  updatedAt: '2026-12-07',
   defaultStudentName: 'Nadire',
   defaultQuestionTimerSec: 60,
   ramp: {
@@ -21,23 +22,23 @@ export const DAILY_PLAN = {
     stepAmount: 5,
     maxCount: 70,
   },
-  coachNote: 'Şahanesin Nadire! 2 gün seri ve 444 yıldız! 🌟 Bugün 26/30 (%87) ve Şifreleme 14/14 tam isabet, Hafıza 4/4, Örüntü 3/3 oldu! Mantık artık Orta seviyede; yarın Görsel Hafıza ve Dikkatle daha da güçleniyoruz.',
+  coachNote: 'Süpersin Nadire! 3 gün seri ve 533 yıldız! 🌟 Görsel Hafıza bugün 14/16 ile Orta seviyeye yükseldi, Şifreleme ve Küp-Simetri sıfır hata! Salı günü Dikkat (Farklı Olanı Bul) odağıyla tüm konuları %75 üstüne taşıyoruz.',
   // Her 1. Aşama kategorisinin günlük görevdeki ağırlığı (1 = normal, 2-3 = öncelikli odak)
   categoryWeights: {
-    memory: 3,
     odd: 3,
+    memory: 2,
+    logic: 2,
     sequence: 2,
     analogy: 2,
-    logic: 1,
     cipher: 1,
     spatial: 1,
     matrix: 1,
     shadow: 1,
   },
-  // Sayı & Terazi Mantığı %78 (son 2 günde tam isabet) ile 'orta'ya yükseldi! Hafıza Pazartesi 10'lu odak seti için 1 gün daha 'kolay'
+  // Artık tüm 1. Aşama kategorileri 'orta' seviyede! (Görsel Hafıza 14/16 ile %74'e çıktı)
   categoryDifficulty: {
     cipher: 'orta',
-    memory: 'kolay',
+    memory: 'orta',
     odd: 'orta',
     logic: 'orta',
     shadow: 'orta',
