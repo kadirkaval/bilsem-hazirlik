@@ -3,6 +3,7 @@
  */
 
 const STORAGE_KEY = 'bilsem_hazirlik_v1';
+const SESSION_KEY = 'bilsem_hazirlik_active_session_v1';
 
 export function getTodayKey(date = new Date()) {
   const y = date.getFullYear();
@@ -81,7 +82,37 @@ export function saveState(state) {
 export function resetState() {
   const fresh = defaultState();
   saveState(fresh);
+  clearActiveSession();
   return fresh;
+}
+
+export function saveActiveSession(sessionObj) {
+  try {
+    if (!sessionObj || !Array.isArray(sessionObj.questions) || sessionObj.questions.length === 0) return;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadActiveSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore errors
+  }
 }
 
 export function saveStuckQuestion(state, item) {

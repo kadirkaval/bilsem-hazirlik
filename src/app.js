@@ -13,6 +13,9 @@ import {
   loadState,
   saveState,
   resetState,
+  saveActiveSession,
+  loadActiveSession,
+  clearActiveSession,
   saveStuckQuestion,
   removeStuckQuestion,
   removeRecentMistake,
@@ -52,6 +55,26 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
   if (view === 'home') render();
+});
+
+function persistActiveSession() {
+  if (!session) return;
+  const activeElapsed = Math.max(0, Math.round((Date.now() - session.startedAt) / 1000));
+  saveActiveSession({
+    ...session,
+    elapsedBeforePauseSec: (session.elapsedBeforePauseSec || 0) + activeElapsed,
+    savedAt: Date.now(),
+  });
+}
+
+window.addEventListener('pagehide', () => {
+  if (session && view === 'quiz') persistActiveSession();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && session && view === 'quiz') {
+    persistActiveSession();
+  }
 });
 
 const root = document.getElementById('app');
@@ -161,10 +184,30 @@ function startSession(mode, opts = {}) {
     memoryRevealed: questions.map((q) => !q.memoryPhase),
     memoryRemaining: 0,
     startedAt: Date.now(),
+    elapsedBeforePauseSec: 0,
     perQuestionLimit: timeLimitSec,
     questionRemainingSec: timeLimitSec,
   };
 
+  persistActiveSession();
+  view = 'quiz';
+  render();
+  initCurrentQuestionTimers();
+}
+
+function resumeSavedSession() {
+  const saved = loadActiveSession();
+  if (!saved) {
+    view = 'home';
+    render();
+    return;
+  }
+  clearTimers();
+  session = {
+    ...saved,
+    startedAt: Date.now(),
+    elapsedBeforePauseSec: saved.elapsedBeforePauseSec || 0,
+  };
   view = 'quiz';
   render();
   initCurrentQuestionTimers();
@@ -192,6 +235,7 @@ function startPerQuestionTimer() {
       examTimerId = null;
       if (session.currentIdx < session.questions.length - 1) {
         session.currentIdx += 1;
+        persistActiveSession();
         render();
         initCurrentQuestionTimers();
       } else {
@@ -265,7 +309,9 @@ function updateMemoryCountdownUI() {
 function finishSession() {
   if (!session) return;
   clearTimers();
-  const durationSec = Math.max(1, Math.round((Date.now() - session.startedAt) / 1000));
+  clearActiveSession();
+  const activeElapsed = Math.max(0, Math.round((Date.now() - session.startedAt) / 1000));
+  const durationSec = Math.max(1, (session.elapsedBeforePauseSec || 0) + activeElapsed);
   const { state, correctCount, earnedStars } = recordSessionResult(appState, {
     mode: session.mode,
     title: session.title,
@@ -450,6 +496,26 @@ function renderHome() {
     ? '✅ Bugünün Zorunlu Testi Tamamlandı!'
     : '📌 Her Gün Zorunlu Test · Bugün Henüz Çözülmedi';
 
+  const savedSession = loadActiveSession();
+  const resumeBannerHtml = savedSession
+    ? (() => {
+        const answeredCount = (savedSession.answers || []).filter((a) => a !== null).length;
+        const totalQ = savedSession.questions.length;
+        return `
+          <section class="tip-card" style="margin-bottom:16px; background:linear-gradient(135deg, #FEF3C7, #EFF6FF); border-color:#F59E0B;">
+            <div>
+              <strong>▶️ Yarım Kalan Çalışman Var: ${escapeHtml(savedSession.title || 'Test')}</strong>
+              <p style="margin:4px 0 0;">Soru <strong>${(savedSession.currentIdx || 0) + 1} / ${totalQ}</strong> (${answeredCount} soru işaretlendi). Kaldığın yerden devam edebilirsin!</p>
+            </div>
+            <div class="fb-actions">
+              <button class="btn btn-primary" data-action="resume-session">▶️ Devam Et</button>
+              <button class="btn btn-ghost btn-sm" data-action="discard-session">🗑️ İptal</button>
+            </div>
+          </section>
+        `;
+      })()
+    : '';
+
   const recentMistakesCount = (appState.recentMistakes || []).length;
   const totalBadgeCount = recentMistakesCount + (appState.stuckQuestions?.length || 0);
   const recentMistakesBannerHtml = recentMistakesCount > 0
@@ -484,6 +550,7 @@ function renderHome() {
       </header>
 
       ${countdownHtml}
+      ${resumeBannerHtml}
       ${diagnosticBannerHtml}
       ${routineCardHtml}
       ${recentMistakesBannerHtml}
@@ -1232,10 +1299,16 @@ root.addEventListener('click', (e) => {
       document.getElementById('install-dialog')?.showModal();
     }
   }
+  else if (action === 'resume-session') resumeSavedSession();
+  else if (action === 'discard-session') {
+    clearActiveSession();
+    render();
+  }
   else if (action === 'skip-memory') {
     if (!session) return;
     if (memoryTimerId) { clearInterval(memoryTimerId); memoryTimerId = null; }
     session.memoryRevealed[session.currentIdx] = true;
+    persistActiveSession();
     render();
   }
   else if (action === 'pick-opt') {
@@ -1245,6 +1318,7 @@ root.addEventListener('click', (e) => {
     const isDeferred = session.mode === 'exam' || session.mode === 'diagnostic' || !appState.settings.instantFeedback;
     if (!isDeferred && session.answers[session.currentIdx] !== null) return;
     session.answers[session.currentIdx] = idx;
+    persistActiveSession();
     if (!isDeferred) {
       if (idx === q.correctIndex) playCorrect(appState.settings.soundEnabled);
       else playWrong(appState.settings.soundEnabled);
@@ -1255,6 +1329,7 @@ root.addEventListener('click', (e) => {
     if (!session) return;
     if (session.currentIdx < session.questions.length - 1) {
       session.currentIdx += 1;
+      persistActiveSession();
       render();
       initCurrentQuestionTimers();
     } else {
@@ -1264,12 +1339,14 @@ root.addEventListener('click', (e) => {
   else if (action === 'prev-q') {
     if (!session || session.currentIdx === 0) return;
     session.currentIdx -= 1;
+    persistActiveSession();
     render();
     initCurrentQuestionTimers();
   }
   else if (action === 'jump-q') {
     if (!session) return;
     session.currentIdx = Number(btn.dataset.idx);
+    persistActiveSession();
     render();
     initCurrentQuestionTimers();
   }
@@ -1291,8 +1368,8 @@ root.addEventListener('click', (e) => {
     const dlg = document.getElementById('confirm-dialog');
     const msg = document.getElementById('confirm-dialog-msg');
     const okBtn = document.getElementById('confirm-dialog-ok');
-    msg.textContent = 'Bu çalışmadan çıkarsan mevcut ilerleme kaydedilmeyecek. Çıkmak istiyor musun?';
-    okBtn.onclick = () => { dlg.close(); clearTimers(); session = null; view = 'home'; render(); };
+    msg.textContent = 'Ana sayfaya dönmek istiyor musun? İlerlemen otomatik kaydedildi, istediğin zaman kaldığın yerden devam edebilirsin.';
+    okBtn.onclick = () => { dlg.close(); persistActiveSession(); clearTimers(); session = null; view = 'home'; render(); };
     dlg.showModal();
   }
   else if (action === 'retry-mode') {
