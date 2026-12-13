@@ -36,6 +36,9 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 let appState = loadState();
 if (DAILY_PLAN.defaultQuestionTimerSec && appState.lastAppliedPlan !== DAILY_PLAN.updatedAt) {
   appState.settings.questionTimerSec = DAILY_PLAN.defaultQuestionTimerSec;
+  if (typeof DAILY_PLAN.defaultHideVisualPrompts === 'boolean') {
+    appState.settings.hideVisualPrompts = DAILY_PLAN.defaultHideVisualPrompts;
+  }
   appState.lastAppliedPlan = DAILY_PLAN.updatedAt;
   saveState(appState);
 }
@@ -179,6 +182,7 @@ function startSession(mode, opts = {}) {
     currentIdx: 0,
     answers: Array(questions.length).fill(null),
     hintsShown: Array(questions.length).fill(false),
+    promptRevealed: Array(questions.length).fill(false),
     savedStuck: Array(questions.length).fill(false),
     audioTranscriptShown: Array(questions.length).fill(false),
     memoryRevealed: questions.map((q) => !q.memoryPhase),
@@ -717,10 +721,20 @@ function renderQuiz() {
         ${session.audioTranscriptShown[session.currentIdx] ? `<div class="audio-transcript">“${escapeHtml(q.audioPrompt)}”</div>` : ''}`
       : '';
 
+    const canHidePrompt = hasPromptSvg && !q.audioPrompt && q.category !== 'memory';
+    const isPromptRevealed = Boolean(session.promptRevealed?.[session.currentIdx]);
+    const hidePromptNow = canHidePrompt && (isStrictExam || appState.settings.hideVisualPrompts !== false) && !isPromptRevealed;
+
+    const promptHeaderHtml = hidePromptNow
+      ? (isPracticeMode
+          ? `<div style="display:flex; justify-content:flex-end; width:100%; margin-bottom:4px;"><button class="btn btn-ghost btn-sm" data-action="toggle-prompt">💬 Açıklamayı Göster</button></div>`
+          : '')
+      : `<p class="prompt-text">${escapeHtml(q.prompt)}</p>`;
+
     bodyHtml = `
       <div class="quiz-workspace ${hasPromptSvg ? 'has-visual' : 'options-only'}">
         <div class="prompt-panel">
-          <p class="prompt-text">${escapeHtml(q.prompt)}</p>
+          ${promptHeaderHtml}
           ${audioControlsHtml}
           ${hasPromptSvg ? `<div class="prompt-visual">${q.promptSvg}</div>` : ''}
         </div>
@@ -1182,6 +1196,10 @@ function renderParent() {
             <span>Soruyu işaretleyince cevabı anında göster (kapalı = sınav sonunda göster)</span>
           </label>
           <label class="field-check">
+            <input type="checkbox" id="set-hideprompts" ${appState.settings.hideVisualPrompts !== false ? 'checked' : ''} />
+            <span>Gerçek BİLSEM modu: Görsel sorularda yazılı açıklamayı gizle (sadece şekil ve ? göster)</span>
+          </label>
+          <label class="field-check">
             <input type="checkbox" id="set-sound" ${appState.settings.soundEnabled ? 'checked' : ''} />
             <span>Ses efektleri açık</span>
           </label>
@@ -1387,6 +1405,7 @@ root.addEventListener('click', (e) => {
     appState.settings.questionTimerSec = Number(document.getElementById('set-qtimer').value);
     appState.settings.soundEnabled = document.getElementById('set-sound').checked;
     appState.settings.autoSpeak = document.getElementById('set-autospeak').checked;
+    appState.settings.hideVisualPrompts = document.getElementById('set-hideprompts').checked;
     saveState(appState);
     btn.textContent = '✅ Kaydedildi!';
     setTimeout(() => { btn.textContent = '💾 Ayarları Kaydet'; }, 1500);
@@ -1397,6 +1416,14 @@ root.addEventListener('click', (e) => {
   else if (action === 'toggle-transcript') {
     if (!session) return;
     session.audioTranscriptShown[session.currentIdx] = !session.audioTranscriptShown[session.currentIdx];
+    render();
+  }
+  else if (action === 'toggle-prompt') {
+    if (!session) return;
+    if (!Array.isArray(session.promptRevealed)) {
+      session.promptRevealed = Array(session.questions.length).fill(false);
+    }
+    session.promptRevealed[session.currentIdx] = !session.promptRevealed[session.currentIdx];
     render();
   }
   else if (action === 'save-stuck-quiz') {

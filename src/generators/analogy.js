@@ -30,9 +30,109 @@ function drawAnalogyPrompt(a, b, c) {
 }
 
 export function generateAnalogyQuestion(rng) {
-  const rule = pick(rng, ['nestedSwap', 'rotate180', 'fillSwap', 'doubleCount']);
+  const rule = pick(rng, ['nestedSwap', 'rotate180', 'fillSwap', 'doubleCount', 'bwInvert', 'ringSwap']);
   const [s1, s2, s3, s4] = pickDistinct(rng, SHAPES, 4);
   const [c1, c2, c3, c4] = pickDistinct(rng, PALETTE, 4);
+
+  if (rule === 'bwInvert') {
+    // Black <-> White symbol inversion inside a square/hexagon (like BİLSEM Q23 & Q32)
+    const positions = [
+      [30, 30],
+      [70, 30],
+      [50, 50],
+      [30, 70],
+      [70, 70],
+    ];
+    const makeItems = () =>
+      positions.map(([x, y]) => ({
+        x,
+        y,
+        kind: pick(rng, ['circle', 'triangle', 'square']),
+        filled: rng() > 0.5,
+      }));
+    const drawBoard = (items, invert = false) => {
+      let s = `<rect x="12" y="12" width="76" height="76" rx="10" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.4" />`;
+      for (const it of items) {
+        const isBlack = invert ? !it.filled : it.filled;
+        const fill = isBlack ? '#0F172A' : '#FFFFFF';
+        if (it.kind === 'circle') {
+          s += `<circle cx="${it.x}" cy="${it.y}" r="7.5" fill="${fill}" stroke="#0F172A" stroke-width="2.2" />`;
+        } else if (it.kind === 'square') {
+          s += `<rect x="${it.x - 7}" y="${it.y - 7}" width="14" height="14" fill="${fill}" stroke="#0F172A" stroke-width="2.2" />`;
+        } else {
+          s += `<polygon points="${it.x},${it.y - 8} ${it.x + 8},${it.y + 7} ${it.x - 8},${it.y + 7}" fill="${fill}" stroke="#0F172A" stroke-width="2.2" stroke-linejoin="round" />`;
+        }
+      }
+      return s;
+    };
+
+    const items1 = makeItems();
+    const items2 = makeItems();
+    const a = drawBoard(items1, false);
+    const b = drawBoard(items1, true);
+    const c = drawBoard(items2, false);
+
+    const flipOne = (items, idx) =>
+      items.map((it, i) => (i === idx ? { ...it, filled: !it.filled } : it));
+    const ansItems = items2.map((it) => ({ ...it, filled: !it.filled }));
+    const keyOf = (items) => items.map((it) => `${it.kind[0]}${it.filled ? 1 : 0}`).join('');
+
+    const correct = { key: keyOf(ansItems), svg: wrapSvg(drawBoard(ansItems, false)) };
+    const distractors = [
+      { key: keyOf(items2), svg: wrapSvg(drawBoard(items2, false)) },
+      { key: keyOf(flipOne(ansItems, 0)), svg: wrapSvg(drawBoard(flipOne(ansItems, 0), false)) },
+      { key: keyOf(flipOne(ansItems, 2)), svg: wrapSvg(drawBoard(flipOne(ansItems, 2), false)) },
+      { key: keyOf(flipOne(ansItems, 4)), svg: wrapSvg(drawBoard(flipOne(ansItems, 4), false)) },
+    ];
+    const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+    return {
+      category: 'analogy',
+      prompt: 'İlk iki şekil arasındaki ilişkiye göre (?) yerine hangisi gelmelidir?',
+      promptSvg: drawAnalogyPrompt(a, b, c),
+      options,
+      correctIndex,
+      explanation: 'İlk iki şekil arasında siyah olan semboller beyaza, beyaz olan semboller siyaha dönmüş (yerleri sabit). Aynı renk tersine çevirme kuralı sağdaki şekle uygulanır.',
+    };
+  }
+
+  if (rule === 'ringSwap') {
+    // 3 concentric shapes: outer and inner colors swap, middle stays the same (like BİLSEM Q33)
+    const drawConcentric = (shapeKind, outerHex, midHex, innerHex) => {
+      if (shapeKind === 'square') {
+        return (
+          `<rect x="14" y="14" width="72" height="72" fill="${outerHex}" stroke="#0F172A" stroke-width="2.2" />` +
+          `<rect x="25" y="25" width="50" height="50" fill="${midHex}" stroke="#0F172A" stroke-width="2.2" />` +
+          `<rect x="36" y="36" width="28" height="28" fill="${innerHex}" stroke="#0F172A" stroke-width="2.2" />`
+        );
+      }
+      return (
+        `<circle cx="50" cy="50" r="36" fill="${outerHex}" stroke="#0F172A" stroke-width="2.2" />` +
+        `<circle cx="50" cy="50" r="25" fill="${midHex}" stroke="#0F172A" stroke-width="2.2" />` +
+        `<circle cx="50" cy="50" r="14" fill="${innerHex}" stroke="#0F172A" stroke-width="2.2" />`
+      );
+    };
+
+    const a = drawConcentric('square', c1.hex, c2.hex, c3.hex);
+    const b = drawConcentric('square', c3.hex, c2.hex, c1.hex);
+    const c = drawConcentric('circle', c4.hex, c1.hex, c2.hex);
+
+    const correct = { key: 'ans', svg: wrapSvg(drawConcentric('circle', c2.hex, c1.hex, c4.hex)) };
+    const distractors = [
+      { key: 'd1', svg: wrapSvg(drawConcentric('circle', c4.hex, c2.hex, c1.hex)) },
+      { key: 'd2', svg: wrapSvg(drawConcentric('circle', c1.hex, c4.hex, c2.hex)) },
+      { key: 'd3', svg: wrapSvg(drawConcentric('circle', c2.hex, c4.hex, c1.hex)) },
+      { key: 'd4', svg: wrapSvg(drawConcentric('circle', c4.hex, c1.hex, c2.hex)) },
+    ];
+    const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+    return {
+      category: 'analogy',
+      prompt: 'İlk iki şekil arasındaki renk değişimine göre (?) yerine hangisi gelmelidir?',
+      promptSvg: drawAnalogyPrompt(a, b, c),
+      options,
+      correctIndex,
+      explanation: `İlk ikilide en dış renk ile en iç renk yer değiştirmiş, ortadaki renk sabit kalmış. Dairede de dış (${c4.name.toLowerCase()}) ve iç (${c2.name.toLowerCase()}) yer değiştirir.`,
+    };
+  }
 
   if (rule === 'nestedSwap') {
     // Outer shape + inner shape swap roles!

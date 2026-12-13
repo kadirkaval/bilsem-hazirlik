@@ -263,16 +263,171 @@ function generateSudoku4x4(rng) {
   };
 }
 
+function generateHexXor(rng) {
+  // Regular flat-top hexagon vertices in 100x100 space:
+  // 0:L(14,50), 1:TL(32,19), 2:TR(68,19), 3:R(86,50), 4:BR(68,81), 5:BL(32,81)
+  const pts = [
+    [14, 50],
+    [32, 19],
+    [68, 19],
+    [86, 50],
+    [68, 81],
+    [32, 81],
+  ];
+  const allChords = [
+    [0, 3], // horizontal main diagonal
+    [1, 4], // TL-BR main diagonal
+    [2, 5], // TR-BL main diagonal
+    [0, 2], // L-TR
+    [0, 4], // L-BR
+    [1, 3], // TL-R
+    [1, 5], // TL-BL
+    [2, 4], // TR-BR
+    [3, 5], // R-BL
+  ];
+  const chordKey = (idxList) => [...idxList].sort((a, b) => a - b).join(',');
+
+  const makeRow = () => {
+    const picked = pickDistinct(rng, [0, 1, 2, 3, 4, 5, 6, 7, 8], 5);
+    // 2 common chords cancel out; 2 unique in A, 1 unique in B -> 3 in result
+    const common = picked.slice(0, 2);
+    const onlyA = picked.slice(2, 4);
+    const onlyB = picked.slice(4, 5);
+    const setA = [...common, ...onlyA];
+    const setB = [...common, ...onlyB];
+    const res = [...onlyA, ...onlyB];
+    return { setA, setB, res, common };
+  };
+
+  const rows = [makeRow(), makeRow(), makeRow()];
+  const targetRow = rows[2];
+  const hexPoly = pts.map((p) => p.join(',')).join(' ');
+  const drawHex = (chordIndices, stroke = '#1D4ED8') => {
+    let s = `<polygon points="${hexPoly}" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.6" stroke-linejoin="round" />`;
+    for (const ci of chordIndices) {
+      const [a, b] = allChords[ci];
+      s += `<line x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round" />`;
+    }
+    return s;
+  };
+
+  const w = 330;
+  const h = 290;
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.2" />`;
+  rows.forEach((row, rIdx) => {
+    const y = 10 + rIdx * 92;
+    inner += `<g transform="translate(14, ${y}) scale(0.84)">${drawHex(row.setA)}</g>`;
+    inner += `<text x="108" y="${y + 49}" text-anchor="middle" font-size="24" font-weight="800" fill="#334155">+</text>`;
+    inner += `<g transform="translate(122, ${y}) scale(0.84)">${drawHex(row.setB)}</g>`;
+    inner += `<text x="216" y="${y + 49}" text-anchor="middle" font-size="24" font-weight="800" fill="#334155">=</text>`;
+    if (rIdx === 2) {
+      inner += `<rect x="234" y="${y + 6}" width="78" height="72" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.5" stroke-dasharray="6 4" />`;
+      inner += `<text x="273" y="${y + 52}" text-anchor="middle" font-size="34" font-weight="800" fill="#2563EB">?</text>`;
+    } else {
+      inner += `<g transform="translate(230, ${y}) scale(0.84)">${drawHex(row.res)}</g>`;
+    }
+  });
+
+  const makeOpt = (chords) => ({
+    key: chordKey(chords),
+    svg: wrapSvg(drawHex(chords)),
+  });
+
+  const correct = makeOpt(targetRow.res);
+  // Plausible distractors: forgetting to cancel 1 common line, taking union, taking only common lines, or swapping 1 line
+  const unionSet = [...new Set([...targetRow.setA, ...targetRow.setB])];
+  const distractors = [
+    makeOpt([...targetRow.res, targetRow.common[0]]),
+    makeOpt([...targetRow.res, targetRow.common[1]]),
+    makeOpt(unionSet),
+    makeOpt([targetRow.res[0], targetRow.res[1], targetRow.common[0]]),
+    makeOpt([targetRow.res[0], targetRow.common[0], targetRow.common[1]]),
+  ];
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  return {
+    category: 'matrix',
+    prompt: 'İki altıgen üst üste konduğunda ortak çizgiler silinir. (?) yerine hangisi gelmelidir?',
+    promptSvg: wrapSvg(inner, w, h, 'hex-xor-svg'),
+    options,
+    correctIndex,
+    explanation: 'Kural: Soldaki ve ortadaki altıgen birleştirilirken her ikisinde de ortak bulunan çizgiler birbirini siler, sadece tek şekilde bulunan çizgiler kalır.',
+  };
+}
+
+function generateSquareXorMatrix3x3(rng) {
+  // 8 geometric line segments inside a 100x100 cell:
+  // 0: outer square, 1: horizontal midline, 2: vertical midline,
+  // 3: TL-BR diag, 4: TR-BL diag, 5: left chevron <, 6: right chevron >, 7: top V
+  const segSvg = [
+    `<rect x="16" y="16" width="68" height="68" fill="none" stroke="#0F172A" stroke-width="3.2" />`,
+    `<line x1="16" y1="50" x2="84" y2="50" stroke="#0F172A" stroke-width="3.2" stroke-linecap="round" />`,
+    `<line x1="50" y1="16" x2="50" y2="84" stroke="#0F172A" stroke-width="3.2" stroke-linecap="round" />`,
+    `<line x1="16" y1="16" x2="84" y2="84" stroke="#0F172A" stroke-width="3.2" stroke-linecap="round" />`,
+    `<line x1="84" y1="16" x2="16" y2="84" stroke="#0F172A" stroke-width="3.2" stroke-linecap="round" />`,
+    `<polyline points="50,16 16,50 50,84" fill="none" stroke="#0F172A" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />`,
+    `<polyline points="50,16 84,50 50,84" fill="none" stroke="#0F172A" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />`,
+    `<polyline points="16,16 50,50 84,16" fill="none" stroke="#0F172A" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />`,
+  ];
+  const drawCell = (ids) => ids.map((id) => segSvg[id]).join('');
+  const keyOf = (ids) => [...ids].sort((a, b) => a - b).join(',');
+
+  const makeXorRow = () => {
+    const pool = pickDistinct(rng, [0, 1, 2, 3, 4, 5, 6, 7], 4);
+    const common = [pool[0]];
+    const onlyA = [pool[1]];
+    const onlyB = [pool[2], pool[3]];
+    return {
+      a: [...common, ...onlyA],
+      b: [...common, ...onlyB],
+      c: [...onlyA, ...onlyB],
+      common: pool[0],
+      onlyA: pool[1],
+      onlyB,
+    };
+  };
+
+  const rows = [makeXorRow(), makeXorRow(), makeXorRow()];
+  const cells = [];
+  for (const r of rows) {
+    cells.push(drawCell(r.a), drawCell(r.b), drawCell(r.c));
+  }
+
+  const t = rows[2];
+  const makeOpt = (ids) => ({ key: keyOf(ids), svg: wrapSvg(drawCell(ids)) });
+  const correct = makeOpt(t.c);
+  const distractors = [
+    makeOpt([...t.c, t.common]), // forgot to cancel common line!
+    makeOpt([...t.onlyB]), // missed A's line
+    makeOpt([t.onlyA, t.onlyB[0], t.common]),
+    makeOpt([t.onlyA, t.common]),
+    makeOpt([t.onlyB[0], t.onlyB[1], (t.common + 1) % 8]),
+  ];
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  return {
+    category: 'matrix',
+    prompt: 'Her satırda ilk iki şekil birleşirken ortak çizgiler siliniyor. (?) yerine hangisi gelir?',
+    promptSvg: drawMatrixFrame(cells, 3),
+    options,
+    correctIndex,
+    explanation: 'Her satırda 1. ve 2. karedeki şekiller üst üste konduğunda her ikisinde de bulunan ortak çizgi silinir, farklı olan çizgiler 3. karede kalır.',
+  };
+}
+
 export function generateMatrixQuestion(rng, difficulty = 'orta') {
   if (difficulty === 'kolay') {
     const r = rng();
-    if (r < 0.35) return generateTransform2x2(rng);
-    if (r < 0.70) return generateCountMatrix3x3(rng);
-    return generateSudoku4x4(rng);
+    if (r < 0.30) return generateTransform2x2(rng);
+    if (r < 0.60) return generateCountMatrix3x3(rng);
+    if (r < 0.80) return generateSudoku4x4(rng);
+    return generateSquareXorMatrix3x3(rng);
   }
   const r = rng();
-  if (r < 0.35) return generateLatin3x3(rng, difficulty);
-  if (r < 0.60) return generateCountMatrix3x3(rng);
-  if (r < 0.80) return generateSudoku4x4(rng);
+  if (r < 0.24) return generateHexXor(rng);
+  if (r < 0.46) return generateSquareXorMatrix3x3(rng);
+  if (r < 0.66) return generateLatin3x3(rng, difficulty);
+  if (r < 0.80) return generateCountMatrix3x3(rng);
+  if (r < 0.92) return generateSudoku4x4(rng);
   return generateTransform2x2(rng);
 }

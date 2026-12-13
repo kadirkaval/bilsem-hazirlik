@@ -39,6 +39,7 @@ function defaultState() {
       soundEnabled: true,
       autoSpeak: true,
       questionTimerSec: 60,
+      hideVisualPrompts: true,
     },
     stars: 0,
     hintsUsed: 0,

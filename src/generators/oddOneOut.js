@@ -189,15 +189,53 @@ function generateTargetCounting(rng) {
   };
 }
 
+function generateOvalMirrorOddOneOut(rng) {
+  // Asymmetric oval with perpendicular inner oval + 3 dots (like BİLSEM Q9):
+  // 3 options are arbitrary rotations, 1 is a mirror reflection!
+  const drawOvalFig = (angle, mirrored) => {
+    const inner = `
+      <ellipse cx="50" cy="50" rx="38" ry="20" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.4" />
+      <ellipse cx="50" cy="50" rx="11" ry="20" fill="none" stroke="#0F172A" stroke-width="2.2" />
+      <circle cx="50" cy="39" r="5" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" />
+      <circle cx="24" cy="56" r="5.2" fill="#0F172A" />
+      <circle cx="75" cy="46" r="5.2" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2" />
+    `;
+    const flip = mirrored ? 'translate(100, 0) scale(-1, 1)' : '';
+    return wrapSvg(
+      `<g transform="rotate(${angle} 50 50) ${flip}">${inner}</g>`
+    );
+  };
+
+  const angles = pickDistinct(rng, [0, 35, 70, 115, 155, 210, 250, 315], 4);
+  const correct = { key: `oval-m-${angles[3]}`, svg: drawOvalFig(angles[3], true) };
+  const distractors = [
+    { key: `oval-n-${angles[0]}`, svg: drawOvalFig(angles[0], false) },
+    { key: `oval-n-${angles[1]}`, svg: drawOvalFig(angles[1], false) },
+    { key: `oval-n-${angles[2]}`, svg: drawOvalFig(angles[2], false) },
+  ];
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  return {
+    category: 'odd',
+    prompt: 'Aşağıdaki şekillerden hangisi farklıdır?',
+    promptSvg: '',
+    options,
+    correctIndex,
+    explanation: 'Ortadaki beyaz daireyi yukarı (saat 12 yönüne) çevirdiğimizde üç seçenekte siyah nokta solda, beyaz nokta sağdadır. Farklı olan seçenek ise ayna yansımasıdır (siyah nokta sağda kalır).',
+  };
+}
+
 export function generateOddOneOutQuestion(rng, difficulty = 'orta') {
   const r = rng();
   if (difficulty === 'kolay') {
-    if (r < 0.35) return generateNestedMatchOddOneOut(rng);
-    if (r < 0.70) return generateCountOddOneOut(rng);
-    return generateTargetCounting(rng);
+    if (r < 0.30) return generateNestedMatchOddOneOut(rng);
+    if (r < 0.60) return generateCountOddOneOut(rng);
+    if (r < 0.80) return generateTargetCounting(rng);
+    return generateOvalMirrorOddOneOut(rng);
   }
-  if (r < 0.30) return generateMirrorOddOneOut(rng);
-  if (r < 0.55) return generateNestedMatchOddOneOut(rng);
-  if (r < 0.75) return generateCountOddOneOut(rng);
+  if (r < 0.28) return generateOvalMirrorOddOneOut(rng);
+  if (r < 0.50) return generateMirrorOddOneOut(rng);
+  if (r < 0.68) return generateNestedMatchOddOneOut(rng);
+  if (r < 0.82) return generateCountOddOneOut(rng);
   return generateTargetCounting(rng);
 }

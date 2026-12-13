@@ -11,7 +11,70 @@ import {
   finalizeOptions,
 } from './svgHelpers.js';
 
+function generateChainTableCipher(rng) {
+  // Chained pair-reduction cipher (like BİLSEM Q29): AB = X, XC = Y -> ABC = ?
+  const letters = pickDistinct(rng, ['A', 'B', 'C', 'D', 'E', 'G', 'H', 'K', 'M', 'P', 'R', 'S', 'T', 'V', 'Y', 'Z'], 10);
+  const [l1, l2, l3, mid, ans, d1, d2, d3, n1, n2] = letters;
+  const pairs = [
+    [`${l1}${l2}`, mid],
+    [`${l2}${l1}`, mid],
+    [`${mid}${l3}`, ans],
+    [`${l3}${mid}`, ans],
+    [`${n1}${n2}`, d1],
+    [`${n2}${n1}`, d1],
+    [`${l1}${n1}`, d2],
+    [`${n1}${l1}`, d2],
+    [`${l2}${n2}`, d3],
+    [`${n2}${l2}`, d3],
+    [`${l3}${n1}`, n2],
+    [`${n1}${l3}`, n2],
+  ];
+  const gridPairs = shuffle(rng, pairs);
+
+  const w = 340;
+  const h = 225;
+  let inner = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.2" />`;
+  gridPairs.forEach(([lhs, rhs], idx) => {
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    const x = 14 + col * 106;
+    const y = 14 + row * 40;
+    inner += `<rect x="${x}" y="${y}" width="98" height="32" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.8" />`;
+    inner += `<text x="${x + 49}" y="${y + 22}" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">${lhs} = ${rhs}</text>`;
+  });
+
+  inner += `<rect x="85" y="178" width="170" height="34" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.2" />`;
+  inner += `<text x="170" y="201" text-anchor="middle" font-size="20" font-weight="800" fill="#2563EB">${l1}${l2}${l3} = ?</text>`;
+
+  const makeLetterOpt = (ch) => ({
+    key: ch,
+    label: ch,
+    svg: wrapSvg(
+      `<rect x="16" y="16" width="68" height="68" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.5" />` +
+      `<text x="50" y="62" text-anchor="middle" font-size="36" font-weight="800" fill="#0F172A">${ch}</text>`,
+      100,
+      100
+    ),
+  });
+
+  const correct = makeLetterOpt(ans);
+  const distractors = [d1, d2, d3, mid].map(makeLetterOpt);
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+
+  return {
+    category: 'cipher',
+    prompt: 'Tablodaki harf eşleştirmelerine göre en alttaki işlem neye eşittir?',
+    promptSvg: wrapSvg(inner, w, h, 'chain-cipher-svg'),
+    options,
+    correctIndex,
+    explanation: `Adım adım ilerleyelim: Önce tablodan ${l1}${l2} = ${mid} bulunur. Yerine yazıldığında ${l1}${l2}${l3} → ${mid}${l3} olur. Tablodan ${mid}${l3} = ${ans} bulunur.`,
+  };
+}
+
 export function generateCipherQuestion(rng, difficulty = 'orta') {
+  if (difficulty !== 'kolay' && rng() < 0.35) {
+    return generateChainTableCipher(rng);
+  }
   const rowLen = difficulty === 'kolay' ? 3 : 4;
   const symbolCount = rowLen + 1;
   const shapes = pickDistinct(rng, SHAPES, symbolCount);

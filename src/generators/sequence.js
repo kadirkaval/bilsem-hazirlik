@@ -157,9 +157,115 @@ function generateDualCycleSequence(rng) {
   };
 }
 
+function generateColorShiftSequence(rng) {
+  // 5-color vertical stack shifting up or down by 1 step each frame (like BİLSEM Q22)
+  const cols = pickDistinct(rng, PALETTE, 5);
+  const shiftUp = rng() > 0.5;
+  const shiftArr = (arr, k) => {
+    const n = arr.length;
+    return arr.map((_, i) => arr[(i + (shiftUp ? k : n - k)) % n]);
+  };
+  const drawStack = (arr) => {
+    let s = '';
+    const h = 15;
+    arr.forEach((c, idx) => {
+      s += `<rect x="26" y="${12 + idx * h}" width="48" height="${h}" fill="${c.hex}" stroke="#0F172A" stroke-width="1.8" />`;
+    });
+    return s;
+  };
+  const keyOf = (arr) => arr.map((c) => c.id).join('-');
+
+  const tiles = [0, 1, 2, 3].map((step) => drawStack(shiftArr(cols, step)));
+  const ansArr = shiftArr(cols, 4);
+  const correct = { key: keyOf(ansArr), svg: wrapSvg(drawStack(ansArr)) };
+
+  // Distractors: wrong shift step, swapped middle pair, reversed order
+  const swap1 = [...ansArr];
+  [swap1[1], swap1[2]] = [swap1[2], swap1[1]];
+  const swap2 = [...ansArr];
+  [swap2[2], swap2[3]] = [swap2[3], swap2[2]];
+  const distractors = [
+    { key: keyOf(shiftArr(cols, 3)), svg: wrapSvg(drawStack(shiftArr(cols, 3))) },
+    { key: keyOf(swap1), svg: wrapSvg(drawStack(swap1)) },
+    { key: keyOf(swap2), svg: wrapSvg(drawStack(swap2)) },
+    { key: keyOf([...ansArr].reverse()), svg: wrapSvg(drawStack([...ansArr].reverse())) },
+  ];
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  const dirText = shiftUp
+    ? 'en üstteki renk en alta geçiyor ve diğer renkler bir basamak yukarı kayıyor'
+    : 'en alttaki renk en üste geçiyor ve diğer renkler bir basamak aşağı kayıyor';
+  return {
+    category: 'sequence',
+    prompt: 'Renk bloklarının kayma sırasına göre (?) yerine hangisi gelmelidir?',
+    promptSvg: drawSequenceStrip(tiles),
+    options,
+    correctIndex,
+    explanation: `Her adımda ${dirText}. Son adımda üstten alta sıralama: ${ansArr.map((c) => c.name).join(' – ')} olmalıdır.`,
+  };
+}
+
+function generateSlicingSequence(rng) {
+  // Progressive block slicing: 1 thick block splits 1 thin strip per step (like BİLSEM Q28)
+  const bg = pick(rng, ['#BE185D', '#1D4ED8', '#0F766E', '#7C3AED']);
+  const topDots = pick(rng, [1, 2]);
+
+  const drawCard = (thinCount, bottomHeight, dots = topDots) => {
+    let s = `<rect x="20" y="6" width="60" height="88" rx="6" fill="${bg}" stroke="#0F172A" stroke-width="1.8" />`;
+    if (dots === 2) {
+      s += `<circle cx="50" cy="17" r="4.5" fill="#FFFFFF" />`;
+      s += `<circle cx="50" cy="26.5" r="5" fill="#FFFFFF" />`;
+    } else {
+      s += `<circle cx="50" cy="22" r="6" fill="#FFFFFF" />`;
+    }
+    // Fixed top shelf bar
+    s += `<rect x="31" y="34" width="38" height="4.5" fill="#FFFFFF" />`;
+    let y = 42;
+    for (let i = 0; i < thinCount; i++) {
+      s += `<rect x="31" y="${y}" width="38" height="4" fill="#FFFFFF" />`;
+      y += 7.5;
+    }
+    if (bottomHeight > 0) {
+      s += `<rect x="31" y="${y}" width="38" height="${bottomHeight}" fill="#FFFFFF" />`;
+    }
+    return s;
+  };
+
+  // Step 0: 0 thin + 34px block
+  // Step 1: 1 thin + 26px block
+  // Step 2: 2 thin + 18px block
+  // Step 3 (answer): 3 thin + 10px -> actually 4 thin bars total (or 3 thin + 4px final strip = 4 thin bars!)
+  const tiles = [
+    drawCard(0, 34),
+    drawCard(1, 26),
+    drawCard(2, 18),
+  ];
+
+  // At step 3, one more slice peels off leaving 4 equal thin strips (3 + 1 final thin strip)
+  const correct = { key: '4-thin', svg: wrapSvg(drawCard(4, 0, topDots)) };
+  const distractors = [
+    { key: '3-thick', svg: wrapSvg(drawCard(3, 18, topDots)) }, // classic Q28 trap: bottom block didn't shrink!
+    { key: '3-thin', svg: wrapSvg(drawCard(3, 0, topDots)) },
+    { key: 'wrong-dot', svg: wrapSvg(drawCard(4, 0, topDots === 2 ? 1 : 2)) },
+    { key: '2-thick', svg: wrapSvg(drawCard(2, 18, topDots)) },
+  ];
+
+  const { options, correctIndex } = finalizeOptions(rng, correct, distractors);
+  return {
+    category: 'sequence',
+    prompt: 'Her adımda alttaki bloğun bölünmesine göre (?) yerine hangisi gelmelidir?',
+    promptSvg: drawSequenceStrip(tiles),
+    options,
+    correctIndex,
+    explanation: 'Her adımda alttaki kalın beyaz bloktan 1 ince şerit kesilip yukarı ekleniyor ve blok küçülüyor. 4. adımda son parça da ince şeride dönüşür.',
+  };
+}
+
 export function generateSequenceQuestion(rng) {
   const r = rng();
-  if (r < 0.36) return generateRotationSequence(rng);
-  if (r < 0.72) return generateMovingDotSequence(rng);
-  return generateDualCycleSequence(rng);
+  if (r < 0.22) return generateRotationSequence(rng);
+  if (r < 0.44) return generateMovingDotSequence(rng);
+  if (r < 0.62) return generateDualCycleSequence(rng);
+  if (r < 0.81) return generateColorShiftSequence(rng);
+  return generateSlicingSequence(rng);
 }
